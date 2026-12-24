@@ -20,6 +20,14 @@ What it knows about you is one short list, kept on your computer. Open **me** to
 
 Link the chain in the settings, and any app that speaks MCP can read your notes and write in them. It is off until you do.
 
+## From the phone to the computer
+
+Open **phone** in the settings of your computer, and **computer** on your phone. Both show the same three signs, you say yes on both, and from then on <kbd>Ctrl</kbd> <kbd>B</kbd> puts a note on the other one, pictures included. It goes straight there over your own Wi-Fi, a cable, or an address you type, locked with a key only those two have. No server is in between, and an older note never replaces a newer one.
+
+## Companies in color
+
+Write DotMoon, and it looks like DotMoon. So do a lot of other companies, but only when you mean them: an apple stays an apple. The logos belong to their companies.
+
 ## Your notes are yours
 
 They are plain files in `Documents/Something`. Every other app can open them. To suggest something, the text around your cursor and your list go to our server, and so does a note you just wrote, to learn from it. The server answers and keeps none of it.
@@ -28,6 +36,7 @@ They are plain files in `Documents/Something`. Every other app can open them. To
 
 ```
 cargo build --release
+cd android && ./gradlew assembleRelease
 ```
 
 `node tests/drive.mjs target/debug/something` uses the app the way a person would. Build it with `--features driven` first.
