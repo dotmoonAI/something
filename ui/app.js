@@ -47,7 +47,7 @@ async function keep(file) { const kind = (file.name?.match(/\.(\w{2,4})$/)?.[1] 
 function turn(note, from, to) { const s = note[from]?.pop(); if (!s) return; (note[to] ??= []).push(shot(note)); note.last = null; Object.assign(note, { title: s.title, text: s.text, look: JSON.parse(s.look) }); const sheet = D.sheet(note); note.version++; sheet?.show(); D.layout(); if (s.spot && sheet) sheet.go(s.spot); later(note); side(); wear(); }
 
 // ---- notes
-function fresh() { if (D.now?.empty && !D.now.file) return D.open(D.now); const used = D.notes.length ? D.order()[0].look.color ?? 0 : -1, note = new Note(); note.look.color = (used + 1) % COLORS.length; D.notes.push(note); D.open(note); }
+function fresh() { const mode = D.mode ?? settings.open ?? 'pages'; if (D.now?.empty && !D.now.file) return D.open(D.now, mode); const used = D.notes.length ? D.order()[0].look.color ?? 0 : -1, note = new Note(); note.look.color = (used + 1) % COLORS.length; D.notes.push(note); D.open(note, mode); }
 /** A note you left empty was never one. */
 function sweep(but) { for (const note of [...D.notes]) if (note !== but && note.empty) { D.notes.splice(D.notes.indexOf(note), 1); if (note.file) { note.thrown = true; invoke('throw', { file: note.file }).catch(() => {}); } } }
 function visit(note, mode) { sweep(note); if (mode && mode !== D.mode || note !== D.now) D.open(note, mode ?? D.mode); else D.focus(note); if (D.mode === 'days') deskEl.scrollTo({ top: D.reveal(note), behavior: still.matches ? 'auto' : 'smooth' }); }
@@ -193,7 +193,7 @@ function door() {
 }
 
 // ---- beginning
-function home() { side(); const first = D.order()[0]; if (!D.notes.length) { fresh(); D.go(settings.open ?? 'pages', D.now); D.focus(D.now); } else if ((settings.open ?? 'pages') === 'pages') D.open([...D.notes].sort((a, b) => b.time - a.time)[0], 'pages'); else D.go(settings.open, first); showSide(false); }
+function home() { side(); const first = D.order()[0]; if (!D.notes.length) fresh(); else if ((settings.open ?? 'pages') === 'pages') D.open([...D.notes].sort((a, b) => b.time - a.time)[0], 'pages'); else D.go(settings.open, first); showSide(false); }
 listen('changed', async () => { const { notes, gone } = await invoke('news'); for (const { file, text, time } of notes) { const was = D.notes.find(n => n.file === file); if (was) { if (was.dirty) continue; const spot = D.sheet(was)?.spot(); hub.remember(was, ''); was.read(file, text); was.base = was.text; was.time = time; D.sheet(was)?.show(); if (spot) D.sheet(was).go(spot); } else { const note = new Note({ file, text, time }); note.base = note.text; note.look.color ??= D.notes.length % COLORS.length; D.notes.push(note); } } for (const file of gone) { const note = D.notes.find(n => n.file === file); if (!note || note.dirty) continue; note.thrown = true; D.notes.splice(D.notes.indexOf(note), 1); D.sheets.get(note)?.end(); D.sheets.delete(note); if (note === D.now) { D.now = null; D.held = false; if (D.mode === 'pages') D.notes.length ? D.open(D.order()[0]) : fresh(); } } D.layout({ soft: true }); side(); });
 listen('chain', ({ payload: { do: what, name } }) => { const go = () => { const n = D.notes.find(n => n.name === name); if (n) visit(n); }; tell(what === 'made' ? 'There’s a new note.' : 'Something was added.', name, go); });
 listen('account', () => { start.account = null; shut(true); door(); });
