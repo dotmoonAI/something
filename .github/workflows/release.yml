@@ -15,6 +15,9 @@ jobs:
       - name: The app for Windows, as it was last built
         run: |
           mkdir -p ready got
+          # An older build must not go out under a newer number.
+          newest=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/app.yml/runs?branch=main&per_page=1" --jq '.workflow_runs[0].conclusion')
+          if [ "$newest" != success ]; then echo "::error::The newest Windows app didn't pass its tests, or they are still going. Try again in a few minutes."; exit 1; fi
           for name in Something-Windows; do
             # The newest build that passed all of its tests. GitHub doesn't list them by age.
             run=""
