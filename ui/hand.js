@@ -35,7 +35,7 @@ export function hand({ things, ways, buzz, done }) {
 /** Pull the page to the right and your notes are behind it. The page follows the finger. */
 export function pull({ desk, may, show, wide = 104 }) {
   let from = null, out = false; const at = new Body({ x: 0 }, ({ x }) => { desk.style.translate = x ? `${x}px 0` : ''; });
-  const go = on => { out = on; show(on); at.go({ x: on ? wide : 0 }, { stiff: 260, loose: .78 }); };
+  const go = on => { out = on; show(on); at.go({ x: on ? wide : 0 }, on ? { stiff: 260, loose: .78 } : { stiff: 210, loose: .86, wait: 110 }); };
   desk.addEventListener('pointerdown', e => { from = e.isPrimary && may() ? { x: e.clientX, y: e.clientY, was: out, t: performance.now() } : null; });
   addEventListener('pointermove', e => { if (!from) return; const dx = e.clientX - from.x, dy = e.clientY - from.y; if (!from.on) { if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { from = null; return; } if (Math.abs(dx) < 12 || from.was === dx > 0) return; from.on = true; document.activeElement?.blur?.(); show(true); } const x = (from.was ? wide : 0) + dx; at.go({ x: x < 0 ? x * .12 : x > wide ? wide + (x - wide) * .22 : x }, { stiff: 1600, loose: .95 }); });
   const end = e => { const f = from; from = null; if (!f) return; if (!f.on) { if (out && e.type === 'pointerup') go(false); return; } const v = (e.clientX - f.x) / Math.max(1, performance.now() - f.t); go(clamp(at.at.x / wide) + v * .8 > .5); };

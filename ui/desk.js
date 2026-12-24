@@ -53,9 +53,9 @@ export function table({ desk, world, hub }) {
     for (const n of show) {
       const s = sheets.get(n), g = plan.get(n), i = list.indexOf(n), side = i - mid; if (!g) continue;
       if (!before.has(n)) { const dir = i % 2 ? 1 : -1; s.move.put(!from ? { ...g, o: 0, y: g.y + (mode === 'pages' ? 26 : 90) } : mode === 'pile' ? { ...g, x: dir < 0 ? -g.w - 160 : W + 160, y: g.y + dir * 220 * (i % 3 - 1), r: dir * 40 } : mode === 'days' ? { ...g, y: g.y + (side < 0 ? -H : H) } : { ...g, y: g.y + (list.indexOf(old) < i ? 54 : -54), o: 0 }); }
-      s.move.go({ ...g }, { wait: mode === 'pages' ? 0 : Math.min(8, Math.abs(side)) * 34, stiff: from === mode ? 420 : mode === 'pages' ? 210 : 170, loose: from === mode || mode === 'pages' ? .95 : .74 });
+      s.move.go({ ...g }, { wait: mode === 'pages' ? from === 'pages' && !before.has(n) ? 90 : 0 : Math.min(8, Math.abs(side)) * 34, stiff: from === mode ? 420 : mode === 'pages' ? 210 : 170, loose: from === mode || mode === 'pages' ? .95 : .74 });
     }
-    for (const n of before) if (!show.has(n)) { const s = sheets.get(n), side = list.indexOf(n) - mid, i = list.indexOf(n); s.leaving = true; if (s.el.contains(document.activeElement)) document.activeElement.blur(); s.move.go(i < 0 ? { o: 0 } : from === 'days' && mode === 'pages' ? { y: s.move.at.y + Math.sign(side) * H * 1.1 } : { o: 0, ...(from === 'pages' && { y: s.move.at.y + (side < 0 ? -40 : 40) }) }, { stiff: 420, loose: 1, then: () => { if (s.leaving) away(n); } }); }
+    for (const n of before) if (!show.has(n)) { const s = sheets.get(n), side = list.indexOf(n) - mid, i = list.indexOf(n); s.leaving = true; if (s.el.contains(document.activeElement)) document.activeElement.blur(); s.move.go(i < 0 ? { o: 0 } : from === 'days' && mode === 'pages' ? { y: s.move.at.y + Math.sign(side) * H * 1.1 } : { o: 0, ...(from === 'pages' && { y: s.move.at.y + (side < 0 ? -40 : 40) }) }, { stiff: from === 'pages' && mode === 'pages' ? 1500 : 420, loose: 1, then: () => { if (s.leaving) away(n); } }); }
     stack(); hub.moved(from !== mode);
   }
   /** Reading and writing in one of them. */

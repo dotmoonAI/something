@@ -2,6 +2,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { availableParallelism } from 'node:os';
 import { computer } from '../../tests/other.mjs';
 const adb = (...a) => execFileSync('adb', a, { maxBuffer: 1 << 26, timeout: 120_000 }), sh = line => String(adb('shell', line)).trim(), wait = ms => new Promise(r => setTimeout(r, ms));
 const APP = 'com.dotmoon.something'; mkdirSync('pictures', { recursive: true });
@@ -49,7 +50,9 @@ const open = () => sh(`am start -n ${APP}/.MainActivity`);
 try {
   sh('settings put secure show_ime_with_hard_keyboard 1'); open();
   await step('it asks who you are, and the browser says it', async () => {
-    await until('the door', () => word('Google'), 60_000); await wait(1500); picture('door'); await tap(await word('GitHub')); await until('the browser opens', () => seen.authorize, 30_000); await wait(4000); picture('browser');
+    await until('the door', () => word('Google'), 60_000); await wait(1500); picture('door'); await tap(await word('GitHub')); await until('the browser opens', () => seen.authorize, 60_000);
+    // Chrome painting on two cores takes the whole emulator down, so there it only gets to ask. With four it does everything.
+    if (availableParallelism() < 4) { sh('am force-stop com.android.chrome'); console.log('       (a small machine: Chrome was closed after it asked)'); } else { await wait(4000); picture('browser'); }
     if (!seen.token) { console.log('       (this emulator’s browser didn’t follow, so the test does it)'); adb('forward', 'tcp:53682', 'tcp:53682'); const page = await (await fetch('http://127.0.0.1:8123' + seen.authorize)).text(); is(page.includes('something://back'), true); }
     await until('signed in', () => seen.token); await wait(2500); if (!ours()) open(); await until('an empty page', () => inside(`return app.D.notes.length === 1 && document.getElementById('over').hidden`), 20_000); await wait(900); picture('empty');
   });

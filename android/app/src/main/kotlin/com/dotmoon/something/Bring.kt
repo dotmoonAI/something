@@ -50,14 +50,16 @@ class Bring(private val file: File, private val notes: Notes, private val tell: 
     @Volatile private var meeting = false
     @Volatile private var line: Line? = null
     private val next = AtomicLong()
+    private var told = 0L
     private val known: JSONObject = try { JSONObject(file.readText()) } catch (_: IOException) { JSONObject() } catch (_: JSONException) { JSONObject() }
     private val friends: JSONObject = known.optJSONObject("friends") ?: JSONObject().also { known.put("friends", it) }
     private val me: String = known.optString("me").ifEmpty { text(ByteArray(16).also(RANDOM::nextBytes)).also { known.put("me", it); save() } }
     private fun save() { val new = File(file.path + ".new"); new.writeText(known.toString()); new.renameTo(file) }
 
+    /** Each one has a number, because a reply can reach the page after news that are newer. */
     @Synchronized fun state(): JSONObject {
         val line = line
-        return JSONObject().put("known", friends.length() > 0).put("near", line?.sure == true).put("see", if (line != null && !line.sure) JSONArray(line.see.map { it.toInt() and 255 }) else JSONObject.NULL).put("said", line?.mine == true).put("address", address() ?: JSONObject.NULL)
+        return JSONObject().put("known", friends.length() > 0).put("near", line?.sure == true).put("see", if (line != null && !line.sure) JSONArray(line.see.map { it.toInt() and 255 }) else JSONObject.NULL).put("said", line?.mine == true).put("address", address() ?: JSONObject.NULL).put("n", ++told)
     }
     private fun news() = tell(state().put("do", "line"))
 

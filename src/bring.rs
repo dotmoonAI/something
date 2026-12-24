@@ -95,20 +95,21 @@ struct Known { me: String, friends: HashMap<String, String>, #[serde(default)] a
 struct Line { say: mpsc::Sender<Out>, socket: TcpStream, sure: bool, see: [u8; 3], mine: bool, theirs: bool, id: String, keep: [u8; 32] }
 enum Out { Say(Value), Note(u64, String, bool) }
 type Tell = Box<dyn Fn(Value) + Send + Sync>;
-pub struct Bring { file: PathBuf, notes: Arc<Notes>, tell: Tell, known: Mutex<Known>, meeting: AtomicBool, wake: Condvar, asleep: Mutex<()>, line: Mutex<Option<Line>>, next: AtomicU64, #[cfg(test)] near: Option<SocketAddr> }
+pub struct Bring { file: PathBuf, notes: Arc<Notes>, tell: Tell, known: Mutex<Known>, meeting: AtomicBool, wake: Condvar, asleep: Mutex<()>, line: Mutex<Option<Line>>, next: AtomicU64, told: AtomicU64, #[cfg(test)] near: Option<SocketAddr> }
 
 impl Bring {
     pub fn open(data: &Path, notes: Arc<Notes>, tell: Tell) -> Self {
         let file = data.join("phone");
         let mut known: Known = fs::read(&file).ok().and_then(|b| os::unseal(&b)).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         if known.me.is_empty() { let mut me = [0; 16]; let _ = SystemRandom::new().fill(&mut me); known.me = BASE64_STANDARD.encode(me) }
-        Bring { file, notes, tell, known: Mutex::new(known), meeting: Default::default(), wake: Default::default(), asleep: Default::default(), line: Default::default(), next: Default::default(), #[cfg(test)] near: None }
+        Bring { file, notes, tell, known: Mutex::new(known), meeting: Default::default(), wake: Default::default(), asleep: Default::default(), line: Default::default(), next: Default::default(), told: Default::default(), #[cfg(test)] near: None }
     }
     fn save(&self, known: &Known) { if let Some(sealed) = serde_json::to_vec(known).ok().and_then(|b| os::seal(&b)) { let new = self.file.with_extension("new"); if fs::write(&new, sealed).is_ok() { let _ = fs::rename(new, &self.file); } } }
+    /// Each one has a number, because a reply can reach the page after news that are newer.
     pub fn state(&self) -> Value {
         let line = self.line.lock().unwrap();
         let known = self.known.lock().unwrap();
-        json!({ "known": !known.friends.is_empty(), "near": line.as_ref().is_some_and(|l| l.sure), "see": line.as_ref().filter(|l| !l.sure).map(|l| l.see), "said": line.as_ref().is_some_and(|l| l.mine), "name": known.name })
+        json!({ "known": !known.friends.is_empty(), "near": line.as_ref().is_some_and(|l| l.sure), "see": line.as_ref().filter(|l| !l.sure).map(|l| l.see), "said": line.as_ref().is_some_and(|l| l.mine), "name": known.name, "n": self.told.fetch_add(1, SeqCst) + 1 })
     }
     fn news(&self) { let mut state = self.state(); state["do"] = "line".into(); (self.tell)(state) }
     fn wake(&self) { let _guard = self.asleep.lock().unwrap(); self.wake.notify_all() }
@@ -201,7 +202,7 @@ impl Bring {
         let see = keys.get("see");
         *self.line.lock().unwrap() = Some(Line { say: say.clone(), socket: socket.try_clone()?, sure, see: [see[0], see[1], see[2]], mine: false, theirs: false, id, keep: keys.get("keep") });
         if sure { let mut known = self.known.lock().unwrap(); if known.at != Some(at) { known.at = Some(at); self.save(&known) } }
-        socket.set_read_timeout(Some(PATIENCE))?;
+        socket.set_read_timeout(Some(PATIENCE))?; ear.line.set_read_timeout(Some(PATIENCE))?;
         self.news();
         ear.most = LONG;
         let over = socket.try_clone()?;

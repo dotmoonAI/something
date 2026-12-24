@@ -41,7 +41,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
           working-directory: android/test
           pre-emulator-launch-script: ../gradlew --stop || true
-          script: adb install -r ../app/build/outputs/apk/debug/app-debug.apk && node drive.mjs
+          script: adb install -r ../app/build/outputs/apk/debug/app-debug.apk && (node drive.mjs || (free -m; pgrep -a qemu | cut -c1-80; sudo dmesg | tail -15; exit 1))
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: pictures-android, path: android/test/pictures, if-no-files-found: ignore }
