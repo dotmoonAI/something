@@ -34,7 +34,7 @@ function told() { if (!words) { words = make('span', 'grey'); words.style.transi
 
 // ---- the app itself, in its own page
 const app = $('window'); let inside;
-function begin() { if (inside) return; inside = make('iframe'); inside.title = 'Something'; inside.src = '/something/app/index.html'; inside.onload = () => { const from = performance.now(), wait = setInterval(() => { const a = inside.contentWindow.app; if (!a?.D?.now && performance.now() - from < 9000) return; clearInterval(wait); way('pile'); setTimeout(() => app.classList.add('in'), 260); }, 60); }; app.prepend(inside); }
+function begin() { if (inside) return; inside = make('iframe'); inside.title = 'Something'; inside.src = '/something/app/page'; inside.onload = () => { const from = performance.now(), wait = setInterval(() => { const a = inside.contentWindow.app; if (!a?.D?.now && performance.now() - from < 9000) return; clearInterval(wait); way('pile'); setTimeout(() => app.classList.add('in'), 260); }, 60); }; app.prepend(inside); }
 stand(() => ({ pt, like: box.value.trim() }));
 function way(name) { for (const b of $('ways').children) b.classList.toggle('on', b.dataset.way === name); inside?.contentWindow.dispatchEvent(new inside.contentWindow.KeyboardEvent('keydown', { key: { pages: '1', pile: '2', days: '3' }[name], ctrlKey: true })); }
 $('ways').onclick = e => { const b = e.target.closest('button'); if (b) { begin(); way(b.dataset.way); } }; $('cover').onpointerdown = () => app.classList.add('go'); document.addEventListener('pointerdown', e => { if (!app.contains(e.target)) app.classList.remove('go'); });
