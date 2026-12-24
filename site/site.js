@@ -1,96 +1,72 @@
-// The same eight papers go through the whole page. Every scene only says where they are, and they go there on springs.
-import { clamp, each, mix, pause, still } from './app/spring.js';
-import { COLORS, NAMES } from './app/own.js';
-const PT = { 'Notes that remember you.': 'Notas que lembram de você.', 'It finishes your sentences.': 'Ele termina suas frases.', 'You wrote once that Leo has the projector. It remembers, and waits in grey until you press Tab.': 'Você escreveu uma vez que o projetor é do Leo. Ele lembra, e espera em cinza até você apertar Tab.', 'You wrote once that Leo has the projector. It remembers, and waits in grey until you tap it.': 'Você escreveu uma vez que o projetor é do Leo. Ele lembra, e espera em cinza até você tocar.', 'Names wear their colors.': 'Nomes vestem suas cores.', 'More than 5,000 companies. You just write.': 'Mais de 5.000 empresas. É só escrever.', 'Make a mess.': 'Pode bagunçar.', 'Your notes are paper. Grab one and throw it.': 'Suas notas são papel. Pegue uma e jogue.', 'Or go back a few days.': 'Ou volte uns dias.', 'Everything you wrote, in the order you lived it.': 'Tudo o que você escreveu, na ordem em que viveu.', 'Hand it to your phone.': 'Passe para o celular.', 'Straight from one to the other, over your Wi-Fi or a cable.': 'Direto de um para o outro, pelo seu Wi-Fi ou por um cabo.', 'Coming soon.': 'Em breve.', 'Free, for Windows and Android.': 'Grátis, para Windows e Android.', 'Terms': 'Termos',
-  'Your notes are plain files on your computer. To finish a sentence, the app sends that note and the few things it knows about you. We don’t keep them.': 'Suas notas são arquivos simples no seu computador. Para terminar uma frase, o app envia essa nota e as poucas coisas que sabe sobre você. Nós não guardamos nada disso.', 'Something. Notes that remember you.': 'Something. Notas que lembram de você.' };
-const html = document.documentElement, pt = navigator.language.toLowerCase().startsWith('pt'), say = (en, br) => pt ? br ?? PT[en] ?? en : en;
-if (matchMedia('(pointer: coarse)').matches) { html.classList.add('touch'); for (const e of document.querySelectorAll('[data-t*="press Tab"]')) e.textContent = e.dataset.t = e.dataset.t.replace('press Tab', 'tap it'); }
+// The whole page is one line. You scroll, it becomes the next thing. You can always pull it.
+import { clamp, mix, still } from './app/spring.js';
+import { rgb, rope } from './rope.js';
+import { dot, key, logo, mess, sign, wire } from './shapes.js';
+
+const PT = { 'Notes that remember you.': 'Notas que lembram de você.', 'Your name is a drawing.': 'Seu nome é um desenho.', 'So is the name of every note.': 'O nome de cada nota também.', 'Your name': 'Seu nome', 'Write {}.': 'Escreva {}.', 'More than 5,000 names bring their own colors.': 'Mais de 5.000 nomes trazem suas próprias cores.', 'Make a mess.': 'Faça bagunça.', 'It knows where everything is.': 'Ele sabe onde está tudo.', 'Hand it to your phone.': 'Passe para o celular.', 'By wire or Wi-Fi. No cloud in between.': 'Por cabo ou Wi-Fi. Sem nuvem no meio.', 'Coming soon.': 'Em breve.', 'Coming soon, {}.': 'Em breve, {}.', 'Free, for Windows and Android.': 'Grátis, para Windows e Android.', 'Something. Notes that remember you.': 'Something. Notas que lembram de você.' };
+const html = document.documentElement, $ = id => document.getElementById(id), pt = navigator.language.toLowerCase().startsWith('pt'), say = en => pt ? PT[en] ?? en : en, touch = matchMedia('(hover: none)').matches, smooth = t => t * t * (3 - 2 * t);
 if (pt) { html.lang = 'pt-BR'; document.title = say(document.title); for (const e of document.querySelectorAll('[data-t]')) e.textContent = say(e.dataset.t); }
-const stage = document.getElementById('stage'), make = (tag, name = '', text = '', into) => { const e = document.createElement(tag); e.className = name; e.textContent = text; into?.append(e); return e; };
 
-// ---- what is written on them
-const WRITTEN = [
-  [2, say('Movie night', 'Noite de filme'), null, say('Today', 'Hoje')],
-  [0, say('Groceries', 'Mercado'), say('Milk, eggs, the bread with the seeds. Popcorn, twice.', 'Leite, ovos, aquele pão com sementes. Pipoca, duas vezes.'), say('Yesterday', 'Ontem')],
-  [7, say('Beach trip', 'Praia'), say('Leave at seven, before the traffic wakes up.', 'Sair às sete, antes que o trânsito acorde.'), say('Tuesday', 'Terça')],
-  [3, say('Song ideas', 'Ideias de música'), say('Slow start. Then everything at once.', 'Começa devagar. Depois, tudo de uma vez.'), say('Monday', 'Segunda')],
-  [4, say('Gym plan', 'Treino'), say('Legs. Yes, today. No, really.', 'Perna. Sim, hoje. É sério.'), say('Sunday', 'Domingo')],
-  [5, say('Dad’s gift', 'Presente do pai'), say('He said “nothing”. So: headphones.', 'Ele disse “nada”. Então: fones.'), say('Saturday', 'Sábado')],
-  [1, say('Friday', 'Sexta'), null, say('Friday', 'Sexta')],
-  [6, say('Keys', 'Chaves'), say('In the blue bowl. They are always in the blue bowl.', 'Na tigela azul. Estão sempre na tigela azul.'), say('Thursday', 'Quinta')]];
-const KEYS = ['x', 'y', 'z', 's', 'r', 'a', 'b', 'o'], GONE = { x: 0, y: 0, z: 0, s: .4, r: 0, a: 0, b: 0, o: 1 };
-/** Something on the stage. It chases where it should be. */
-class Actor {
-  constructor(el, quick) { this.el = el; this.quick = quick; this.at = { ...GONE, y: innerHeight, s: .3 }; this.v = Object.fromEntries(KEYS.map(k => [k, 0])); this.off = { x: 0, y: 0, vx: 0, vy: 0, r: 0 }; this.top = 0; }
-  step(to, d) { const damp = 2 * .82 * Math.sqrt(this.quick); for (const k of KEYS) { if (still.matches) { this.at[k] = to[k]; continue; } this.v[k] += ((to[k] - this.at[k]) * this.quick - this.v[k] * damp) * d; this.at[k] += this.v[k] * d; } }
-  draw() { const { x, y, z, s, r, a, b, o } = this.at, f = this.off; this.el.style.transform = `translate3d(${(x + f.x).toFixed(2)}px,${(y + f.y).toFixed(2)}px,${z.toFixed(1)}px) rotateX(${a.toFixed(2)}deg) rotateY(${b.toFixed(2)}deg) rotate(${(r + f.r).toFixed(2)}deg) scale(${Math.max(.01, s).toFixed(4)})`; this.el.style.opacity = clamp(o).toFixed(3); }
+// ---- the scenes: the room, the words, the line
+const [HERO, TYPE, NAME, BRAND, MESS, WIRE, END] = [0, 1, 2, 3, 4, 5, 6], look = (light, deep, ink, ...line) => ({ light: rgb(light), deep: rgb(deep), ink, line: line.map(rgb) });
+const LOOKS = [look('#ffffff', '#f2f2f6', '#17171b', '#ffb01f', '#ff5a5f', '#e548c7', '#6b6bff'), look('#86d9ff', '#2fb4f6', '#04273c', '#ffd23f', '#ffb52e', '#ffb52e', '#ffd23f'), look('#a98bff', '#7a55f5', '#ffffff', '#ffe14d', '#ff9f43', '#ff5f8f', '#ff86dc'), null, look('#ffe36b', '#ffc41f', '#3a2600', '#ff3d77', '#ff5fa8', '#9a5bff', '#4d7bff'), look('#6cebb6', '#22c48a', '#00301f', '#ffffff', '#f2fffa', '#fffbe0', '#fff0a0'), look('#ff96ba', '#ff4f8b', '#ffffff', '#fff07a', '#ffe14d', '#ffcb3d', '#ffae35')];
+const BRANDS = [['Spotify', look('#4deb86', '#1ed760', '#04240f', '#ffffff', '#f3fff7', '#e2ffec', '#ffffff')], ['LEGO', look('#ff3b3f', '#e3000b', '#ffffff', '#ffe34d', '#ffd500', '#ffd500', '#ffc400')], ['Nubank', look('#a63bea', '#820ad1', '#ffffff', '#ffffff', '#f6e6ff', '#ecd0ff', '#ffffff')], ['IKEA', look('#1f7cc9', '#0058a3', '#ffffff', '#ffe84d', '#ffdb00', '#ffdb00', '#ffc800')], ['McDonald’s', look('#f04a3c', '#da291c', '#ffffff', '#ffd75e', '#ffc72c', '#ffc72c', '#ffb600')]];
+let brand = 0, heap = 1; LOOKS[BRAND] = BRANDS[0][1];
+const says = [...document.querySelectorAll('.say')], paint = [$('now'), $('next')], canvas = $('rope'), who = $('who'), keyEl = $('key'), name = () => who.value.trim();
+const SHAPES = [logo, key, () => sign(name() || (pt ? 'Olá' : 'Hello')), () => sign(BRANDS[brand][0]), () => mess(heap), wire, () => name() ? sign(name()) : logo()];
+let line = null; try { line = rope(canvas); } catch (e) { console.warn(e); } if (!line) { canvas.remove(); html.classList.add('flat'); }
+
+let W, H, room = 1, laid = [], first, swap = false, awake = 0; const wake = (ms = 1600) => { awake = Math.max(awake, performance.now() + ms); };
+function size() { W = innerWidth; H = innerHeight; const wide = W > 700; room = document.querySelector('section').offsetHeight; line?.size(W, H, { x: W / 2, y: H * (wide ? .39 : .38), w: wide ? Math.min(W * .62, H * 1.35) : W * .86, h: H * (wide ? .47 : .4) }); laid = []; first = line?.lay(dot()); wake(); }
+const shape = i => laid[i] ??= line?.lay(SHAPES[i]()), change = i => { laid[i] = null; swap = true; wake(4000); };
+const hue = c => `rgb(${c.map(v => Math.round(v * 255)).join(' ')})`, mixes = (a, b, k) => a.map((v, i) => mix(v, b[i], k)), wear = (e, l) => { if (e.look === l) return; e.look = l; e.style.setProperty('--light', hue(l.light)); e.style.setProperty('--deep', hue(l.deep)); };
+
+// ---- it finishes your sentences
+const LINES = pt ? [['Ele termina suas', ' frases.'], ['Ele sabe o que você', ' quer dizer.'], ['E nunca', ' atrapalha.']] : [['It finishes your', ' sentences.'], ['It knows what you', ' mean.'], ['And it never', ' gets in your way.']]; let at = 0, typing = 0, tabs = 0; $('ends').ariaLabel = LINES[0].join('');
+$('typed').textContent = LINES[0][0]; $('grey').textContent = LINES[0][1];
+function press() {
+  line?.squeeze(5.5); keyEl.animate?.([{ transform: 'translate(-50%, -50%) scale(.84)' }, { transform: 'translate(-50%, -50%) scale(1)' }], { duration: 420, easing: 'cubic-bezier(.2, 1.9, .4, 1)' }); pluck(.25); wake(3000); if (typing) return; tabs++; typing = 1; $('typed').textContent = LINES[at].join(''); $('grey').textContent = ''; at = (at + 1) % LINES.length;
+  setTimeout(() => { const [a, b] = LINES[at]; let n = 0; const go = setInterval(() => { $('typed').textContent = a.slice(0, ++n); if (n < a.length) return; clearInterval(go); setTimeout(() => { $('grey').textContent = b; typing = 0; }, 260); }, still.matches ? 1 : 34); $('typed').textContent = '\u200b'; }, 1250);
 }
-const papers = WRITTEN.map(([color, title, text, day], i) => { const el = make('div', 'paper', '', stage), [paper, ink, line] = COLORS[color]; el.style.cssText = `--paper:${paper};--ink:${ink};--line:${line}`; make('b', '', title, el); make('div', '', text ?? '', el); make('small', '', day, el); return new Actor(el, 62 + (i * 37 % 5) * 9); });
-const thing = (name, wall) => { const el = make('div', 'thing ' + name, '', stage); if (name === 'pc') make('div', 'foot', '', el); make('i', '', '', make('div', 'screen', '', el)).style.backgroundImage = `url(/something/app/${wall}.jpg)`; return new Actor(el, 70); };
-const pc = thing('pc', 'mountain'), phone = thing('phone', 'rain');
+keyEl.addEventListener('click', press); if (touch) keyEl.textContent = 'tap'; keyEl.style.transform = 'translate(-50%, -50%)';
 
-// ---- the one that gets finished
-const first = papers[0].el, line = first.children[1], START = say('Saturday at eight, my place. Everybody brings one snack.', 'Sábado às oito, aqui em casa. Cada um traz um lanche.'), ON = say(' Leo will bring', ' O Leo vai trazer');
-const before = document.createTextNode(START), cursor = make('i', 'cursor'), grey = make('span', 'grey', say(' the projector.', ' o projetor.')), tab = make('span', 'tab', 'Tab'); line.append(before, cursor, grey, tab);
-let turn = 0, waiting = false; const take = () => { if (!waiting) return; waiting = false; first.classList.add('taken'); grey.after(cursor); };
-async function write() {
-  const mine = ++turn, off = () => mine !== turn; first.classList.remove('on', 'taken'); grey.before(cursor); before.data = START; waiting = false; await pause(700); first.classList.add('typing');
-  for (let i = 1; i <= ON.length; i++) { if (off()) return; before.data = START + ON.slice(0, i); await pause(38 + (i * 31 % 5) * 11); } first.classList.remove('typing'); await pause(260); if (off()) return; first.classList.add('on'); waiting = true; await pause(2600); if (!off()) take();
-}
-addEventListener('keydown', e => { if (e.key === 'Tab' && waiting) { e.preventDefault(); take(); } });
+// ---- names
+who.placeholder = who.ariaLabel = say('Your name'); who.addEventListener('input', () => { change(NAME); laid[END] = null; $('soon').textContent = name() ? say('Coming soon, {}.').replace('{}', () => name()) : say('Coming soon.'); }); who.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === 'Escape') who.blur(); });
+let pour = null, touched = false; const brandNow = () => { $('brand').textContent = say('Write {}.').replace('{}', () => BRANDS[brand][0]); }; brandNow();
+function another(x, y) { const from = LOOKS[BRAND]; brand = (brand + 1) % BRANDS.length; LOOKS[BRAND] = BRANDS[brand][1]; pour = { from, x, y, t: 0 }; brandNow(); change(BRAND); }
 
-// ---- the one with names in it
-const friday = papers[6].el; { const box = friday.children[1], own = { "McDonald's": '#a8231b', Spotify: '#0b6b33', DotMoon: 'inherit' }; let n = 0;
-  for (const part of say("Lunch at {McDonald's}, then the new {Spotify} list, loud. Show Ana what {DotMoon} made.", "Almoço no {McDonald's}, depois a lista nova do {Spotify}, bem alto. Mostrar pra Ana o que a {DotMoon} fez.").split(/[{}]/)) { const known = NAMES[part]; if (!known) { box.append(part); continue; }
-    const s = make('span', 'name', '', box); s.style.cssText = `--own:${own[part]};--wait:${.35 + n++ * .32}s`; if (known.art[0] === '<') { const i = new Image(); i.alt = ''; i.src = 'data:image/svg+xml,' + encodeURIComponent(known.art); s.append(i); } else s.innerHTML = `<svg viewBox="0 0 24 24">${known.art.split('|').map(p => { const at = p.indexOf(':'); return `<path fill="#${p.slice(0, at)}" d="${p.slice(at + 1)}"/>`; }).join('')}</svg>`;
-    if (part === 'DotMoon') { s.append('Dot'); make('u', '', 'Moon', s); } else s.append(part); } }
+// ---- the line is an instrument
+let sound = null; function pluck(where, loud = .5) { if (!sound) return; const t = sound.currentTime, note = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21][Math.round(clamp(where) * 9)], hz = 174.6 * 2 ** (note / 12), out = sound.createGain(); out.connect(sound.destination); out.gain.setValueAtTime(0, t); out.gain.linearRampToValueAtTime(.12 * loud, t + .006); out.gain.exponentialRampToValueAtTime(.0004, t + 1.1); for (const [k, v] of [[1, 1], [2, .35], [3, .12]]) { const o = sound.createOscillator(), g = sound.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(hz * k * 1.03, t); o.frequency.exponentialRampToValueAtTime(hz * k, t + .05); g.gain.value = v; o.connect(g).connect(out); o.start(t); o.stop(t + 1.2); } }
 
-// ---- where everything is
-let W, H, B, wide; const sections = [...document.querySelectorAll('section')], says = sections.map(s => s.firstElementChild);
-function size() { W = stage.clientWidth; H = stage.clientHeight; wide = W >= 900; B = wide ? Math.min(660, W * .45, H * .86) : Math.min(560, W * .88); const tall = wide ? .7 : .86; stage.style.setProperty('--w', B + 'px'); stage.style.setProperty('--h', B * tall + 'px'); const w = wide ? Math.min(W * .5, H * .78, 760) : W * .74, h = w * .62, p = wide ? w * .235 : W * .3; for (const [t, tw, th, round, edge] of [[pc, w, h, w * .035, w * .014], [phone, p, p * 2.06, p * .2, p * .038]]) { t.w = tw; t.h = th; t.el.style.cssText += `;--tw:${tw}px;--th:${th}px;--round:${round}px;--edge:${edge}px`; } }
-const P = (x, y, s, r = 0, more = {}) => ({ x: x * W, y: y * H, z: 0, s, r, a: 0, b: 0, o: 1, ...more });
-const AROUND = [[-.355, -.27, .40, -9], [.385, -.29, .36, 8], [-.40, .27, .46, 7], [.36, .27, .50, -8], [-.11, .43, .36, -5], [.135, .455, .32, 9], [.09, -.45, .30, -6], [-.13, -.455, .27, 8]], AROUND_S = [[-.27, -.31, .43, -9], [.31, -.27, .38, 9], [-.30, .29, .43, 8], [.28, .33, .46, -8], [-.02, .47, .40, -4], [.36, .15, .27, 12], [.05, -.42, .34, 5], [-.40, .13, .25, -12]];
-const HEAP = [[-.13, .02, -8], [.12, -.02, 7], [-.19, .22, 5], [.18, .21, -9], [.0, .27, 11], [-.05, .13, -4], [.08, .11, 6], [-.24, .1, -13]], HEAP_S = [[-.17, -.06, -8], [.18, -.04, 7], [-.2, .13, 5], [.19, .15, -9], [0, .3, 6], [-.15, .25, -5], [.05, .05, 5], [.17, .29, -11]];
-/** At the edge of the screen, with only a corner in it. */
-const out = i => { const [x, y, s, r] = (wide ? AROUND : AROUND_S)[i], far = Math.max(Math.abs(x), Math.abs(y)) / (wide ? .555 : .56), [X, Y] = [x / far, y / far]; return P(X + (Math.abs(x) > Math.abs(y) ? Math.sign(x) * (wide ? .02 : .1) : 0), Y, s * .95, r * 2, { z: -40 }); };
-const beat = { t: 0 };
-const SCENES = [
-  i => { const [x, y, s, r] = (wide ? AROUND : AROUND_S)[i]; return P(x, y, s, r, { z: (i % 3) * 34 }); },
-  i => i ? out(i) : wide ? P(.2, 0, 1, 2.2, { b: -5 }) : P(0, .16, .98, 1.5),
-  i => i !== 6 ? out(i) : wide ? P(-.21, 0, 1, -2.4, { b: 5 }) : P(0, .16, .98, -1.5),
-  i => { const [x, y, r] = (wide ? HEAP : HEAP_S)[i]; return P(x, y + .06, wide ? .56 : .56, r); },
-  (i, k) => { const at = i - 3.5 - k * 2.4; return wide ? P(at * .128 + .085, .13, .62, 0, { b: 34, z: -Math.abs(at) * 26 }) : P(at * .03, (i - 3.5) * .073 + .13, .72, 0, { a: -26, z: i * 6 }); },
-  i => { const c = place(pc), f = place(phone), on = (t, x, y, s, r) => ({ x: t.x + x * t.w, y: t.y + y * t.h, z: 2, s: s * t.w / B, r, a: 0, b: 0, o: 1 });
-    if (i === 0) { const A = on(c, .02, -.03, .4, -3), Z = on(f, 0, -.13, .7, -3), k = beat.k, up = Math.sin(k * Math.PI); return { ...A, x: mix(A.x, Z.x, k), y: mix(A.y, Z.y, k) - up * H * .13, s: mix(A.s, Z.s, k) * (1 + up * .5), r: mix(A.r, Z.r, k) + up * 13, z: 2 + up * 110 }; }
-    return [, on(c, -.29, -.22, .29, -6), on(c, .29, -.2, .28, 7), on(c, -.27, .23, .3, 5), on(f, .01, .22, .66, 4), on(c, .3, .22, .28, -5), P(-.8, .5, .5, -30), P(.8, .5, .5, 30)][i]; },
-  i => { const at = i - 3.5; return wide ? P(at * .094, .235 + at * at * .0125, .58, at * 6.5) : P(at * .093, .2 + at * at * .011, .62, at * 8); }];
-const place = t => t === pc ? { ...(wide ? { x: -.1 * W, y: .13 * H } : { x: -.08 * W, y: .02 * H }), w: pc.w, h: pc.h } : { ...(wide ? { x: .29 * W, y: .16 * H } : { x: .22 * W, y: .27 * H }), w: phone.w, h: phone.h };
-const ease = k => { k = clamp(k); return k * k * k * (k * (6 * k - 15) + 10); };
-
-// ---- the hand
-const mouse = { x: 0, y: 0, sx: 0, sy: 0 }; let p = 0, high = 10; addEventListener('pointermove', e => { if (e.pointerType === 'mouse') { mouse.x = e.clientX / innerWidth * 2 - 1; mouse.y = e.clientY / innerHeight * 2 - 1; } }, { passive: true });
-for (const one of papers) { let last;
-  one.el.addEventListener('pointerdown', e => { if (e.button) return; if (waiting && one === papers[0]) take(); one.held = true; one.el.classList.add('held'); one.el.setPointerCapture(e.pointerId); last = { x: e.clientX, y: e.clientY, t: e.timeStamp }; one.off.vx = one.off.vy = 0; if (Math.abs(p - 3) < .5) one.top = ++high; });
-  one.el.addEventListener('pointermove', e => { if (!one.held) return; const f = one.off, dx = e.clientX - last.x, dy = e.clientY - last.y, dt = Math.max(1, e.timeStamp - last.t) / 1000; f.x += dx; f.y += dy; f.vx = mix(f.vx, dx / dt, .4); f.vy = mix(f.vy, dy / dt, .4); last = { x: e.clientX, y: e.clientY, t: e.timeStamp }; });
-  for (const end of ['pointerup', 'pointercancel']) one.el.addEventListener(end, () => { one.held = false; one.el.classList.remove('held'); });
-}
+// ---- hands
+const mouse = { x: 0, y: 0, sx: 0, sy: 0 }; let here = HERO, down = null, last = null;
+function tapped(x, y) { touched = true; if (here === TYPE) press(); else if (here === BRAND) { another(x, y); pluck(.5); } else if (here === MESS) { heap++; change(MESS); line?.push(x, y, 900); pluck(Math.random()); } else if (here === WIRE) send(); else { line?.push(x, y, 1100); pluck(clamp(x / W)); } }
+function send() { if (!line || line.swallowing) return; wake(4000); line.swallow(1.5, () => { const p = line.where(290); line.push(p.x, p.y + 60, 700); pluck(.9, .3); }); }
+canvas.addEventListener('pointerdown', e => { if (e.button) return; try { sound ??= new AudioContext(); if (sound.state === 'suspended') sound.resume(); } catch { /* No sound, then. */ } who.blur(); wake(); const x = e.clientX, y = e.clientY, on = line.touches(x, y); down = { x, y, t: e.timeStamp, on, far: 0 }; if (!on) return; if (e.pointerType === 'mouse') canvas.setPointerCapture(e.pointerId); canvas.classList.add('held'); line.grab(x, y); });
+canvas.addEventListener('pointermove', e => { const x = e.clientX, y = e.clientY; wake(); if (down) { down.far = Math.max(down.far, Math.hypot(x - down.x, y - down.y)); if (down.on) line.pull(x, y); } else if (e.pointerType === 'mouse') { if (last) { const dt = Math.max(4, e.timeStamp - last.t) / 1000; line.brush(x, y, (x - last.x) / dt, (y - last.y) / dt); } const on = line.touches(x, y); canvas.classList.toggle('can', on); canvas.classList.toggle('tap', !on && [TYPE, BRAND, MESS, WIRE].includes(here) && y < H * .68); } last = { x, y, t: e.timeStamp }; });
+function free(e) { if (!down) return; const { far, on, t, x, y } = down, pulled = line.stretch; down = null; line.let(); canvas.classList.remove('held'); wake(3500); if (e.type === 'pointerup' && far < 8 && e.timeStamp - t < 450) tapped(x, y); else if (on && pulled > 24) pluck(clamp(x / W), clamp(pulled / 260, .25, 1)); }
+canvas.addEventListener('pointerup', free); canvas.addEventListener('pointercancel', free);
+addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') return; mouse.x = e.clientX / W * 2 - 1; mouse.y = e.clientY / H * 2 - 1; wake(900); }, { passive: true });
+addEventListener('keydown', e => { if (e.ctrlKey || e.metaKey || e.altKey) return; const loose = document.activeElement === document.body; if (e.key === 'Tab' && !e.shiftKey && here === TYPE && loose && tabs < LINES.length) { e.preventDefault(); press(); } else if (here === NAME && loose && e.key.length === 1 && e.key !== ' ') who.focus({ preventScroll: true }); });
 
 // ---- and everything moves
-let was = -1; size(); addEventListener('resize', size); const scroll = () => { let y = scrollY; for (let i = 0; i < sections.length - 1; i++) { const h = sections[i].offsetHeight; if (y < h) return i + y / h; y -= h; } return sections.length - 1; };
-function scene(now) { if (now === 1) write(); else { turn++; waiting = false; if (now > 1) { before.data = START + ON; first.classList.remove('typing'); first.classList.add('on', 'taken'); } } first.classList.toggle('here', now === 1); friday.classList.toggle('lit', now === 2); stage.classList.toggle('days', now === 4); }
-let went = 0; each((ms, step) => {
-  p = scroll(); const i = Math.min(SCENES.length - 2, Math.floor(p)), k = ease((p - i - .3) / .5), near = Math.round(i + k), heap = clamp(1.6 - Math.abs(i + k - 3) * 2.2), hero = clamp(1 - (i + k) * 1.4); went += step;
-  if (near !== was) scene(was = near); mouse.sx += (mouse.x - mouse.sx) * Math.min(1, step * 5); mouse.sy += (mouse.y - mouse.sy) * Math.min(1, step * 5);
-  if (near === 5) beat.t += step; else beat.t = 0; { const c = beat.t % 6.4; beat.k = still.matches ? 1 : ease((c - 1.1) / 1.1) - ease((c - 4.3) / 1.1); }
-  const n = Math.max(1, Math.ceil(step / .008)), d = step / n;
-  papers.forEach((one, j) => {
-    const slide = clamp((p - 3.6) / .8) - .5, a = SCENES[i](j, i === 4 ? clamp((p - 4) / .6) : slide), b = SCENES[i + 1](j, i + 1 === 4 ? 0 : slide), to = {}; for (const q of KEYS) to[q] = mix(a[q], b[q], k);
-    if (!still.matches) { const t = went * (.5 + j % 3 * .13) + j * 1.7, f = .35 + hero * .65; to.x += Math.cos(t * .8) * 6 * f + mouse.sx * -(8 + j % 3 * 11) * f; to.y += Math.sin(t) * 9 * f + mouse.sy * -(6 + j % 3 * 8) * f; to.r += Math.sin(t * .7) * 1.3 * f; to.a += mouse.sy * -7 * f; to.b += mouse.sx * 9 * f; }
-    if (one.held) { to.s *= 1.05; to.z += 60; } for (let q = 0; q < n; q++) one.step(to, d);
-    const f = one.off; if (!one.held) { const home = (1 - heap) * 70; f.vx -= (f.x * home + f.vx * (heap * 3.2 + (1 - heap) * 13)) * Math.min(.03, step); f.vy -= (f.y * home + f.vy * (heap * 3.2 + (1 - heap) * 13)) * Math.min(.03, step); f.x += f.vx * step; f.y += f.vy * step; if (heap > .5) { const X = W * .44, Y = H * .42; if (Math.abs(one.at.x + f.x) > X && (one.at.x + f.x) * f.vx > 0) f.vx *= -.5; if (Math.abs(one.at.y + f.y) > Y && (one.at.y + f.y) * f.vy > 0) f.vy *= -.5; } }
-    f.r += (clamp(f.vx / 90, -16, 16) * (one.held ? 1 : heap) + f.x / W * 30 * heap - f.r) * Math.min(1, step * 9);
-    one.el.style.zIndex = near === 3 && one.top ? one.top : near === 4 ? j + 1 : near === 1 && !j || near === 2 && j === 6 || near === 5 && !j ? 9 : near === 6 ? j + 1 : 1 + (j * 3) % 8; one.draw();
-  });
-  for (const t of [pc, phone]) { const q = place(t), on = i === 4 ? k : i === 5 ? 1 - k : 0, to = { ...GONE, x: q.x, y: q.y + (1 - on) * H * (t === pc ? 1.05 : 1.3), z: 0, s: 1, r: (1 - on) * (t === pc ? -5 : 9), b: mouse.sx * 4, a: mouse.sy * -3 }; for (let m = 0; m < n; m++) t.step(to, d); t.el.style.visibility = t.at.y > H * .98 ? 'hidden' : 'visible'; t.el.style.zIndex = 0; t.draw(); }
-  says.forEach((s, j) => { const far = i + ease((p - i - .3) / .5) - j, o = clamp(1 - Math.abs(far) * 2.6); s.style.visibility = o ? 'visible' : 'hidden'; if (o) { s.style.opacity = o; s.style.transform = `translateY(${(-far * 90).toFixed(1)}px)`; } });
-});
+let before = 0, born = still.matches ? 1 : 0, tint = null, wait = 0, ink = '', theme = '';
+function show(e, o, y) { const seen = o > .004; e.style.visibility = seen ? 'visible' : 'hidden'; if (seen) { e.style.opacity = o; if (e.classList.contains('say')) e.style.transform = `translateY(${y.toFixed(1)}px)`; } }
+function frame(ms) {
+  requestAnimationFrame(frame); const step = Math.min(.034, (ms - before) / 1000 || .016); before = ms; const p = clamp(scrollY / room, 0, END), i = Math.min(END - 1, Math.floor(p)), raw = clamp((p - i - .24) / .56), k = smooth(raw); if (born < 1) { born = Math.min(1, born + step / 1.5); wake(); }
+  here = k < .5 ? i : i + 1; if (k > 0 && k < 1) wake(); const settled = k <= 0 ? i : k >= 1 ? i + 1 : -1; wait += step; if (settled === WIRE && wait > 3.6 && !document.hidden) { wait = 0; send(); } if (settled === BRAND && !touched && wait > 3.4 && !still.matches) { wait = 0; another(W / 2, H * .4); } if (settled < 0) wait = 1.6;
+  if (ms > awake && !pour) return; mouse.sx += (mouse.x - mouse.sx) * Math.min(1, step * 5); mouse.sy += (mouse.y - mouse.sy) * Math.min(1, step * 5);
+  // the room
+  const a = LOOKS[i], b = LOOKS[i + 1], reach = (x, y) => Math.hypot(Math.max(x, W - x), Math.max(y, H - y)); if (pour && settled !== BRAND) pour = null;
+  if (pour) { pour.t = Math.min(1, pour.t + step / .75); wear(paint[0], pour.from); wear(paint[1], LOOKS[BRAND]); paint[1].style.clipPath = `circle(${(smooth(pour.t) * reach(pour.x, pour.y)).toFixed(1)}px at ${pour.x}px ${pour.y}px)`; if (pour.t === 1) { pour = null; wake(300); } }
+  else { wear(paint[0], k >= 1 ? b : a); wear(paint[1], b); const f = smooth(clamp((raw - .08) / .84)), tip = line?.where(319) ?? { x: W / 2, y: H * .4 }; paint[1].style.clipPath = k >= 1 || f <= 0 ? 'circle(0 at 50% 50%)' : `circle(${(f * reach(tip.x, tip.y)).toFixed(1)}px at ${tip.x.toFixed(1)}px ${tip.y.toFixed(1)}px)`; }
+  // the words
+  says.forEach((e, j) => { const o = j === i ? 1 - clamp(raw / .3) : j === i + 1 ? clamp((raw - .66) / .34) : 0; show(e, smooth(o) * (j ? 1 : clamp((born - .55) / .45)), (1 - o) * (j === i ? -26 : 34)); e.style.setProperty('--ink', LOOKS[j].ink); });
+  const kNow = i === TYPE ? 1 - clamp(raw / .22) : i + 1 === TYPE ? clamp((raw - .8) / .2) : 0, wNow = i === NAME ? 1 - clamp(raw / .3) : i + 1 === NAME ? clamp((raw - .66) / .34) : 0; show(keyEl, kNow, 0); show(who, wNow, 0); keyEl.style.setProperty('--ink', LOOKS[TYPE].ink); who.style.setProperty('--ink', LOOKS[NAME].ink);
+  const now = LOOKS[raw > .62 ? i + 1 : i]; if (ink !== now.ink) html.style.setProperty('--ink', ink = now.ink); const bar = hue(now.light); if (theme !== bar) document.querySelector('meta[name=theme-color]').content = theme = bar;
+  // the line
+  if (!line) return; const A = born < 1 ? first : shape(i), B = born < 1 ? shape(i) : k > 0 ? shape(i + 1) : A; line.between(A, B, born < 1 ? smooth(clamp((born - .12) / .88)) : k, swap); swap = false;
+  const want = a.line.map((c, n) => mixes(born < 1 ? mixes(a.line[1], c, smooth(born)) : c, b.line[n], k)), air = mixes(a.deep, b.deep, k); tint = tint && !still.matches && settled === BRAND ? tint.map((c, n) => mixes(c, want[n], Math.min(1, step * 9))) : want;
+  if (line.draw(step, [mouse.sx * .8 - .4, .95 - mouse.sy * .45, .85], tint, air, still.matches, [mouse.sx * .22, mouse.sy * .18]) > 6) wake(120);
+}
+size(); addEventListener('resize', size); addEventListener('scroll', () => wake(), { passive: true }); addEventListener('focus', () => wake()); document.addEventListener('visibilitychange', () => wake()); document.fonts.ready.then(() => requestAnimationFrame(frame));
