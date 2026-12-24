@@ -10,11 +10,13 @@ export function table({ desk, world, hub }) {
   let W = innerWidth, H = innerHeight, plan = new Map(), top = 0;
   /** The newest day first. */
   function order() { return [...S.notes].sort((a, b) => b.look.made - a.look.made); }
+  const room = w => Math.max(W - w - 36, W < 700 ? 60 : 150);
   const form = {
     pages(note) { const u = clamp(W / 1200, .62, 1.15), bs = 34 * u, m = clamp(W * .141, 26, 170), cw = Math.min(W - 2 * m, bs * 26.5); return { x: 0, y: 0, w: W, h: H, r: 0, rad: 0, px: Math.max(m, (W - cw) / 2), py: Math.max(76, 112 * u) + safe, ts: 108 * u * fit(note.title), gap: 24 * u, bs, cw, k: 0, o: 1, s: 1 }; },
+    /** On a phone every paper sticks out from under the next one, so you can read what it is called. */
     pile(note, i) {
-      const v = clamp(W / 1200, .64, 1.12), w = Math.min(560 * v, W - 36), h = 400 * v, cols = Math.max(1, Math.round(W / (w * .72))), at = note.look.at ?? [cols < 2 ? .5 : (i % cols) / (cols - 1) + (rnd(i + 3) - .5) * .1, 26 + Math.floor(i / cols) * 300 + rnd(i * 2.3 + 1) * 60, (rnd(i * 5.1) - .5) * 14], on = note === S.now && S.held;
-      return { x: (W - w) / 2 + (clamp(at[0], -.25, 1.25) - .5) * Math.max(W - w - 36, 150), y: Math.max(8, at[1] * v) + safe, w, h, r: on ? 0 : at[2], rad: 34 * v, px: 44 * v, py: 42 * v, ts: 66 * v * fit(note.title), gap: 14 * v, bs: 26 * v, cw: w - 88 * v, k: 1, o: 1, s: 1 };
+      const v = clamp(W / 1200, .64, 1.12), slim = W < 700, w = Math.min(560 * v, slim ? W * .8 : W - 36), h = 400 * v, cols = slim ? 1 : Math.max(1, Math.round(W / (w * .72))), at = note.look.at ?? (slim ? [(i % 2 ? .9 : .1) + (rnd(i + 3) - .5) * .3, 26 + i * 176 + rnd(i * 2.3 + 1) * 24, (rnd(i * 5.1) - .5) * 9] : [cols < 2 ? .5 : (i % cols) / (cols - 1) + (rnd(i + 3) - .5) * .1, 26 + Math.floor(i / cols) * 300 + rnd(i * 2.3 + 1) * 60, (rnd(i * 5.1) - .5) * 14]), on = note === S.now && S.held;
+      return { x: (W - w) / 2 + (clamp(at[0], -.25, 1.25) - .5) * room(w), y: Math.max(8, at[1] * v) + safe, w, h, r: on ? 0 : at[2], rad: 34 * v, px: 44 * v, py: 42 * v, ts: 66 * v * fit(note.title), gap: 14 * v, bs: 26 * v, cw: w - 88 * v, k: 1, o: 1, s: 1 };
     },
     days(note) { const g = form.pages(note), u = g.bs / 34; return { ...g, h: 420 * u, py: 134 * u + safe * .4, ts: 112 * u * fit(note.title), k: 1 }; },
   };
@@ -64,7 +66,7 @@ export function table({ desk, world, hub }) {
   function wrote(s) { s.note.version++; const g = plan.get(s.note), was = g?.h; lay(); const n = plan.get(s.note); if (n && was !== n.h || S.mode === 'pages') layout(); }
   function begin(notes) { S.notes = notes; }
   /** On the pile you find the ones you moved where you left them. */
-  function home(note, at) { const v = clamp(W / 1200, .64, 1.12), g = form.pile(note, 0); note.look.at = [Math.round(clamp((at.x - (W - g.w) / 2) / Math.max(W - g.w - 36, 150) + .5, -.25, 1.25) * 1000) / 1000, Math.round((at.y - safe) / v), Math.round(at.r * 10) / 10]; }
+  function home(note, at) { const v = clamp(W / 1200, .64, 1.12), g = form.pile(note, 0); note.look.at = [Math.round(clamp((at.x - (W - g.w) / 2) / room(g.w) + .5, -.25, 1.25) * 1000) / 1000, Math.round((at.y - safe) / v), Math.round(at.r * 10) / 10]; }
   let tick; desk.addEventListener('scroll', () => { tick ??= requestAnimationFrame(() => { tick = null; if (S.mode === 'pages' || !S.mode) return; for (const note of visible()) if (!sheets.has(note)) { const anchor = visible()[0], y = plan.get(anchor)?.y; const s = sheet(note); s.move.put(plan.get(note)); if (S.mode === 'days') { lay(); const by = (plan.get(anchor)?.y ?? y) - y; if (by) desk.scrollTop += by; } } layout(); }); }, { passive: true });
   addEventListener('resize', () => layout());
   return S;

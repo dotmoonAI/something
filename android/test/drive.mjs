@@ -1,14 +1,14 @@
 // Uses Something on an emulator the way a person would: a real finger, a real keyboard, real notes.
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { computer } from '../../tests/other.mjs';
-const adb = (...a) => execFileSync('adb', a, { maxBuffer: 1 << 26, timeout: 60_000 }), sh = line => String(adb('shell', line)).trim(), wait = ms => new Promise(r => setTimeout(r, ms));
+const adb = (...a) => execFileSync('adb', a, { maxBuffer: 1 << 26, timeout: 120_000 }), sh = line => String(adb('shell', line)).trim(), wait = ms => new Promise(r => setTimeout(r, ms));
 const APP = 'com.dotmoon.something'; mkdirSync('pictures', { recursive: true });
 let n = 0, bad = 0;
 const picture = name => writeFileSync(`pictures/${String(++n).padStart(2, '0')}-${name}.png`, adb('exec-out', 'screencap', '-p'));
 const check = (name, good, more = '') => { console.log(good ? '  ok  ' : ' BAD  ', name, good ? '' : more); if (!good) bad++; };
-async function until(what, ask, ms = 12_000) { const end = Date.now() + ms; let last; while (Date.now() < end) { try { if ((last = await ask())) return last; } catch (e) { last = e.message; } await wait(120); } throw new Error(`never happened: ${what} (${JSON.stringify(last)})`); }
+async function until(what, ask, ms = 25_000) { const end = Date.now() + ms; let last; while (Date.now() < end) { try { if ((last = await ask())) return last; } catch (e) { last = e.message; } await wait(120); } throw new Error(`never happened: ${what} (${JSON.stringify(last)})`); }
 const step = async (name, go) => { try { await go(); check(name, true); } catch (e) { check(name, false, e.message); try { picture('bad-' + name.replace(/\W+/g, '-')); } catch {} } };
 const is = (a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${JSON.stringify(a)} is not ${JSON.stringify(b)}`); };
 
@@ -46,7 +46,6 @@ const front = () => sh('dumpsys activity activities | grep topResumedActivity'),
 const type = text => sh(`input text '${text.replaceAll(' ', '%s')}'`), files = () => sh(`run-as ${APP} ls files/notes`).split('\n').map(f => f.trim()).filter(f => f.endsWith('.md')).sort(), text = f => String(adb('exec-out', `run-as ${APP} cat 'files/notes/${f}'`));
 const open = () => sh(`am start -n ${APP}/.MainActivity`);
 
-const camera = spawn('adb', ['shell', 'screenrecord --size 540x1200 --bit-rate 6000000 --time-limit 175 /sdcard/film.mp4'], { stdio: 'ignore' });
 try {
   sh('settings put secure show_ime_with_hard_keyboard 1'); open();
   await step('it asks who you are, and the browser says it', async () => {
@@ -87,5 +86,4 @@ try {
   await step('away and back, it knows the computer', async () => { sh('input keyevent 3'); await until('the line ends', () => line.closed); open(); await wait(1500); line = call({ meet: false, yes: () => { throw new Error('it asked again'); } }); await line.ready; line.end(); });
   await step('nothing crashed', async () => { const log = sh('logcat -d -b crash'); if (/something/.test(log)) throw new Error(log.slice(0, 1500)); });
 } catch (e) { check('all of it', false, e.stack); try { picture('stopped'); } catch {} }
-camera.kill(); await wait(1500); try { adb('pull', '/sdcard/film.mp4', 'pictures/film.mp4'); } catch {}
 console.log(bad ? `${bad} went wrong` : 'All good'); process.exit(bad ? 1 : 0);

@@ -1,0 +1,46 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "",
+  "buildCommand": "node tools/site.mjs",
+  "outputDirectory": "site",
+  "cleanUrls": true,
+  "ignoreCommand": "git diff --quiet HEAD^ HEAD -- site ui tools/site.mjs vercel.json",
+  "redirects": [
+    {
+      "source": "/",
+      "destination": "https://dotmoon.vercel.app/something",
+      "permanent": false
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/something",
+      "destination": "/"
+    },
+    {
+      "source": "/something/:path*",
+      "destination": "/:path*"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)\\.(mp4|webp|jpg|png|woff2|svg)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=86400, stale-while-revalidate=604800"
+        }
+      ]
+    },
+    {
+      "source": "/something/(.*)\\.(mp4|webp|jpg|png|woff2|svg)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=86400, stale-while-revalidate=604800"
+        }
+      ]
+    }
+  ]
+}
