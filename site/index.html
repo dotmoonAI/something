@@ -15,7 +15,7 @@
 </head>
 <body>
 <div id="now" class="paint" aria-hidden="true"></div><div id="next" class="paint" aria-hidden="true"></div>
-<header><a href="https://dotmoon.vercel.app/" translate="no">DotMoon</a><a href="https://github.com/dotmoonAI" translate="no">GitHub</a></header>
+<header><a href="https://dotmoon.vercel.app/" translate="no">DotMoon</a><nav><a id="to" href="#film" data-t="Film">Film</a><a href="https://github.com/dotmoonAI" translate="no">GitHub</a></nav></header>
 <main>
   <section><div class="say"><h1 translate="no">Something</h1><p data-t="Notes that remember you.">Notes that remember you.</p></div></section>
   <section><div class="say"><h2 id="ends" aria-label="It finishes your sentences."><span id="typed"></span><span id="grey"></span></h2></div><button id="key" type="button" aria-label="Tab" translate="no">tab</button></section>
@@ -23,7 +23,8 @@
   <section><div class="say"><h2 id="brand">Write Spotify.</h2><p data-t="More than 5,000 names bring their own colors.">More than 5,000 names bring their own colors.</p></div></section>
   <section><div class="say"><h2 data-t="Make a mess.">Make a mess.</h2><p data-t="It knows where everything is.">It knows where everything is.</p></div></section>
   <section><div class="say"><h2 data-t="Hand it to your phone.">Hand it to your phone.</h2><p data-t="By wire or Wi-Fi. No cloud in between.">By wire or Wi-Fi. No cloud in between.</p></div></section>
-  <section id="end"><div class="say"><h2 id="soon" data-t="Coming soon.">Coming soon.</h2><p data-t="Free, for Windows and Android.">Free, for Windows and Android.</p></div></section>
+  <section id="film"><div class="say"><h2 data-t="Press play.">Press play.</h2></div><div id="show"><video id="video" preload="none" playsinline poster="/something/poster.webp" src="/something/film.mp4"></video><button id="play" type="button" data-l="Play the film" aria-label="Play the film"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M34 24Q34 14 43 19L84 43Q92 50 84 57L43 81Q34 86 34 76Z"/></svg></button></div></section>
+  <section id="end"><div class="say"><h2 id="last" data-t="Write something.">Write something.</h2><p data-t="Free, for Windows and Android.">Free, for Windows and Android.</p><div id="get" hidden></div></div></section>
 </main>
 <canvas id="rope" aria-hidden="true"></canvas>
 <script type="module" src="/something/site.js"></script>

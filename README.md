@@ -26,7 +26,7 @@ Open **phone** in the settings of your computer, and **computer** on your phone.
 
 ## Companies in color
 
-Write DotMoon, and it looks like DotMoon. So do a lot of other companies, but only when you mean them: an apple stays an apple. The logos belong to their companies.
+Write DotMoon, and it looks like DotMoon. So do a lot of other companies, but only when you mean them: an apple stays an apple. The logos belong to their companies. Most were drawn by simple-icons and gilbarbara/logos (CC0), and by theSVG, super-tiny-icons, logos-bancos-br, react-bancos, soaring-symbols, car-brand-logos, cardog-icons, xui-logos-brand, devicon, skill-icons and web3icons (MIT). Thank you.
 
 ## Your notes are yours
 

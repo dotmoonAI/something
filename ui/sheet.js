@@ -114,9 +114,10 @@ export class Sheet {
   }
   stir() { this.wave = .24; this.stirring ??= each((ms, step) => { this.t = ms / 1000; this.wave *= Math.exp(-step * 3.2); if (this.wave < .01) this.wave = 0; this.draw(); if (!this.wave) { this.stirring = null; return false; } }); this.cur.style.animation = 'none'; clearTimeout(this.rest); this.rest = setTimeout(() => { this.cur.style.animation = ''; }, 600); }
   draw() {
-    const { x, y, h } = this.at, kind = this.hub.cursor(), size = h / 1.12, w = kind === 'line' ? Math.max(3, size * .16) : kind === 'marker' ? size * .5 : size * .34; let d = '';
+    const { h } = this.at, x = 0, y = 0, kind = this.hub.cursor(), size = h / 1.12, w = kind === 'line' ? Math.max(3, size * .16) : kind === 'marker' ? size * .5 : size * .34; let d = '';
     if (kind === 'dot') d = `M${x + w * .7} ${y + size * .3 - this.wave * size * 1.2 * Math.abs(Math.sin(this.t * 14 || 0))}h.01`; else for (let i = 0, n = 18; i <= n; i++) { const k = i / n, bend = still.matches ? 0 : Math.sin(k * 9.4 + (this.t ?? 0) * 15) * this.wave * Math.sin(k * Math.PI) ** .6 * h * .15; d += `${i ? 'L' : 'M'}${(x + w * .75 + bend).toFixed(2)} ${(y - h / 2 + w / 2 + k * (h - w)).toFixed(2)}`; }
-    this.line.setAttribute('d', d); this.line.setAttribute('stroke-width', w); this.cur.classList.toggle('mark', kind === 'marker');
+    // The drawing itself is moved, not the line in it: older Android draws what is far from the corner of a drawing in the wrong place.
+    this.cur.style.transform = `translate(${this.at.x.toFixed(2)}px, ${this.at.y.toFixed(2)}px)`; this.line.setAttribute('d', d); this.line.setAttribute('stroke-width', w); this.cur.classList.toggle('mark', kind === 'marker');
   }
   get on() { return this.el.classList.contains('on'); }
   end() { for (const list of Object.values(this.marks ?? {})) for (const [p, r] of list) p.delete(r); this.move.end(); this.where.end(); this.wave = 0; clearTimeout(this.rest); this.el.remove(); }
