@@ -14,7 +14,7 @@ What it knows about you is one short list, kept on your computer. Open **me** to
 
 ## Pictures and GIFs
 
-<kbd>Ctrl</kbd> <kbd>G</kbd> finds a GIF. Put it in a line, stick it anywhere, or make it the wallpaper. Powered by KLIPY.
+<kbd>Ctrl</kbd> <kbd>G</kbd> finds a GIF. Put it in a line, stick it anywhere, or make it the wallpaper. Powered by GIPHY.
 
 ## With your other apps
 

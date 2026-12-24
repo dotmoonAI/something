@@ -21,7 +21,7 @@ jobs:
       - uses: actions/cache@v4
         with: { path: "~/.cargo/registry\ntarget", key: "windows-${{ hashFiles('Cargo.lock') }}" }
       - run: cargo build --release --locked
-        env: { KLIPY_KEY: "${{ secrets.KLIPY_KEY }}" }
+        env: { GIPHY_KEY: "${{ secrets.GIPHY_KEY }}" }
       - uses: actions/upload-artifact@v4
         with: { name: Something-Windows, path: target/release/something.exe }
   windows-test:

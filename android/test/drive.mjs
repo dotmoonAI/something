@@ -18,7 +18,7 @@ createServer((ask, answer) => { const url = new URL(ask.url, 'http://x'); let bo
   const json = what => { answer.writeHead(200, { 'content-type': 'application/json' }); answer.end(JSON.stringify(what)); };
   if (url.pathname === '/auth/v1/authorize') { seen.authorize = ask.url; answer.writeHead(302, { location: `${url.searchParams.get('redirect_to')}?code=abc` }); return answer.end(); }
   if (url.pathname === '/functions/v1/notes') { const wish = JSON.parse(body); seen.wishes.push(wish); return json(wish.learn != null ? { about: ['Leo has the projector'] } : { text: wish.before.trimEnd().endsWith('bring') ? 'the projector' : '' }); }
-  if (/\/gifs\/(search|trending)$/.test(url.pathname)) { seen.searches.push(url.pathname + url.search); return json({ result: true, data: { data: Array.from({ length: 12 }, (_, i) => ({ title: 'popcorn', file: { sm: { gif: { url: 'https://static.klipy.com/none.gif', width: 200, height: 100 + i * 9 } } } })) } }); }
+  if (/\/gifs\/(search|trending)$/.test(url.pathname)) { seen.searches.push(url.pathname + url.search); return json({ data: Array.from({ length: 12 }, (_, i) => ({ title: 'popcorn', images: { fixed_width: { url: 'https://media0.giphy.com/media/none/200w.gif?cid=1&ep=v1&rid=200w.gif&ct=g', width: '200', height: String(100 + i * 9) } } })), pagination: { total_count: 12, count: 12, offset: 0 } }); }
   if (url.pathname === '/auth/v1/token') seen.token = true;
   json({ access_token: 'a', refresh_token: 'r', user: { user_metadata: { full_name: 'Sam Example' } } });
 }); }).listen(8123, '0.0.0.0');

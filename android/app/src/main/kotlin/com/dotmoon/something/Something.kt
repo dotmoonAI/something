@@ -79,7 +79,7 @@ object Something {
 
     suspend fun invoke(window: MainActivity, name: String, a: JSONObject): Any? = withContext(Dispatchers.IO) {
         when (name) {
-            "start" -> JSONObject().put("settings", settings).put("portuguese", portuguese).put("version", BuildConfig.VERSION_NAME).put("updated", false).put("account", net.saved()?.name ?: JSONObject.NULL).put("notes", notes.news(true).getJSONArray("notes")).put("gifs", BuildConfig.KLIPY_KEY.isNotEmpty()).put("me", JSONArray(me))
+            "start" -> JSONObject().put("settings", settings).put("portuguese", portuguese).put("version", BuildConfig.VERSION_NAME).put("updated", false).put("account", net.saved()?.name ?: JSONObject.NULL).put("notes", notes.news(true).getJSONArray("notes")).put("gifs", BuildConfig.GIPHY_KEY.isNotEmpty()).put("me", JSONArray(me))
             "set" -> synchronized(settings) { settings.put(a.getString("name"), a.get("value")); write(settingsFile, settings.toString()) }
             "news" -> notes.news(false)
             "save" -> notes.save(a.optString("file").takeIf { !a.isNull("file") }, a.getString("name"), a.getString("text"))
@@ -95,7 +95,7 @@ object Something {
                 val erased = was - me.toSet(); if (said == null) JSONArray(me) else know(said.texts() - erased.toSet())
             }
             "forget" -> know(if (a.isNull("fact")) listOf() else me - a.getString("fact"))
-            "gifs" -> net.gifs(a.getString("text"), a.getInt("page"), a.getString("place"))
+            "gifs" -> net.gifs(a.getString("text"), a.getInt("from"), a.getString("tongue"))
             "bring" -> when (a.getString("what")) {
                 "meet" -> bring.meet(a.optBoolean("on"))
                 "same" -> { bring.same(a.optBoolean("on")); bring.state() }

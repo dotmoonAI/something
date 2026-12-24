@@ -29,7 +29,7 @@ jobs:
           done
           cp got/Something-Windows/*.exe ready/Something.exe
       - name: The app for Android
-        env: { KLIPY_KEY: "${{ secrets.KLIPY_KEY }}", KEY: "${{ secrets.SOMETHING_KEYSTORE }}", SOMETHING_KEYSTORE_PASSWORD: "${{ secrets.SOMETHING_KEYSTORE_PASSWORD }}" }
+        env: { GIPHY_KEY: "${{ secrets.GIPHY_KEY_ANDROID || secrets.GIPHY_KEY }}", KEY: "${{ secrets.SOMETHING_KEYSTORE }}", SOMETHING_KEYSTORE_PASSWORD: "${{ secrets.SOMETHING_KEYSTORE_PASSWORD }}" }
         run: |
           # Without the key phones couldn't update it later, so then it is only for Windows.
           if [ -z "$KEY" ]; then echo "::warning::No Android app this time. Add the secrets SOMETHING_KEYSTORE and SOMETHING_KEYSTORE_PASSWORD first."; exit 0; fi

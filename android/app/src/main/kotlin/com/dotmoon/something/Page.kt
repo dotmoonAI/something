@@ -14,7 +14,7 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 
-/** The page the computer shows too, with a phone's layout. It only loads our own files, and GIFs from KLIPY. */
+/** The page the computer shows too, with a phone's layout. It only loads our own files, and GIFs from GIPHY. */
 @SuppressLint("SetJavaScriptEnabled", "ViewConstructor")
 class Page(private val window: MainActivity, facts: JSONObject) : WebView(window) {
     private val facts = facts.toString()
@@ -51,7 +51,7 @@ class Page(private val window: MainActivity, facts: JSONObject) : WebView(window
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                 val path = request.url.path.orEmpty().trimStart('/'); val host = request.url.host.orEmpty()
-                return if (host.endsWith(".klipy.com") && request.url.scheme == "https") null else if (host != HOME) nothing() else if (path.startsWith("${Notes.PICTURES}/")) kept(path, request.requestHeaders.entries.firstOrNull { it.key.equals("range", true) }?.value) else file(path)
+                return if (host.endsWith(".giphy.com") && request.url.scheme == "https") null else if (host != HOME) nothing() else if (path.startsWith("${Notes.PICTURES}/")) kept(path, request.requestHeaders.entries.firstOrNull { it.key.equals("range", true) }?.value) else file(path)
             }
             override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean { window.again(); return true }
         }
@@ -87,7 +87,7 @@ class Page(private val window: MainActivity, facts: JSONObject) : WebView(window
     private companion object {
         /** A made-up address that can never exist on the internet. Requests to it are answered from inside the app. */
         const val HOME = "something.invalid"
-        const val RULES = "default-src 'self'; img-src 'self' data: https://*.klipy.com; media-src 'self' https://*.klipy.com; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'"
+        const val RULES = "default-src 'self'; img-src 'self' data: https://*.giphy.com; media-src 'self' https://*.giphy.com; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'"
         val KINDS = mapOf("html" to "text/html", "js" to "text/javascript", "txt" to "text/plain", "css" to "text/css", "woff2" to "font/woff2", "jpg" to "image/jpeg")
     }
 }

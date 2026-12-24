@@ -191,12 +191,12 @@ class Net(
         if (answer.status < 400) return answer.json()
         throw Problem(answer.json().optString("error").ifEmpty { FAILED })
     }
-    /** GIFs from KLIPY. Only the word you look for goes there, straight from this phone. */
-    suspend fun gifs(text: String, page: Int, place: String): JSONObject {
-        if (BuildConfig.KLIPY_KEY.isEmpty()) throw Problem("There are no GIFs in this version yet.")
+    /** GIFs from GIPHY. Only the word you look for goes there, straight from this phone. */
+    suspend fun gifs(text: String, from: Int, tongue: String): JSONObject {
+        if (BuildConfig.GIPHY_KEY.isEmpty()) throw Problem("There are no GIFs in this version yet.")
         fun plain(one: String): String { return URLEncoder.encode(one, "UTF-8") }
-        val word = text.trim()
-        val answer = http("${BuildConfig.GIFS}/api/v1/${BuildConfig.KLIPY_KEY}/gifs/${if (word.isEmpty()) "trending" else "search"}?page=${maxOf(1, page)}&per_page=24&locale=${plain(place)}${if (word.isEmpty()) "" else "&q=${plain(word)}"}", emptyMap(), null)
+        val word = text.trim().take(50)
+        val answer = http("${BuildConfig.GIFS}/v1/gifs/${if (word.isEmpty()) "trending" else "search"}?api_key=${BuildConfig.GIPHY_KEY}&limit=24&offset=${maxOf(0, from)}&rating=pg-13${if (word.isEmpty()) "" else "&q=${plain(word)}&lang=${plain(tongue)}"}", emptyMap(), null)
         if (answer.status == 429) throw Problem("Too many GIFs for now. Try again later.")
         if (answer.status >= 400) throw Problem(FAILED)
         return answer.json()

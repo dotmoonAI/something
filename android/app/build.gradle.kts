@@ -13,8 +13,8 @@ android {
         versionCode = ours.split(".").fold(0) { all, n -> all * 100 + n.toInt() }
         versionName = ours
         buildConfigField("String", "SERVER", "\"https://fylqlenmittrkeksbmyw.supabase.co\"")
-        buildConfigField("String", "GIFS", "\"https://api.klipy.com\"")
-        buildConfigField("String", "KLIPY_KEY", "\"${providers.environmentVariable("KLIPY_KEY").getOrElse("")}\"")
+        buildConfigField("String", "GIFS", "\"https://api.giphy.com\"")
+        buildConfigField("String", "GIPHY_KEY", "\"${providers.environmentVariable("GIPHY_KEY").getOrElse("")}\"")
     }
     signingConfigs {
         // Whoever holds this key can update the app, so it is never in the repository.
@@ -30,7 +30,7 @@ android {
     buildTypes {
         // Only test builds can talk to a pretend server.
         debug {
-            providers.gradleProperty("server").orNull?.let { buildConfigField("String", "SERVER", "\"$it\""); buildConfigField("String", "GIFS", "\"$it\""); buildConfigField("String", "KLIPY_KEY", "\"test\"") }
+            providers.gradleProperty("server").orNull?.let { buildConfigField("String", "SERVER", "\"$it\""); buildConfigField("String", "GIFS", "\"$it\""); buildConfigField("String", "GIPHY_KEY", "\"test\"") }
         }
         release {
             isMinifyEnabled = true

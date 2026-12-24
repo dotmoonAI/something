@@ -40,19 +40,19 @@ pub async fn learn(app: AppHandle, text: String) -> Reply<Vec<String>> {
 #[tauri::command]
 pub fn forget(state: State<App>, fact: Option<String>) -> Vec<String> { let think = &state.think; think.keep(match fact { Some(fact) => think.me().into_iter().filter(|f| *f != fact).collect(), None => vec![] }); think.me() }
 
-// ---- GIFs, from KLIPY. Only the word you look for goes there, straight from this computer.
+// ---- GIFs, from GIPHY. Only the word you look for goes there, straight from this computer.
 
-const KLIPY: &str = "https://api.klipy.com";
-fn key() -> Option<String> { if cfg!(feature = "driven") { if let Ok(key) = std::env::var("KLIPY_KEY") { return Some(key) } } option_env!("KLIPY_KEY").filter(|k| !k.is_empty()).map(String::from) }
+const GIPHY: &str = "https://api.giphy.com";
+fn key() -> Option<String> { if cfg!(feature = "driven") { if let Ok(key) = std::env::var("GIPHY_KEY") { return Some(key) } } option_env!("GIPHY_KEY").filter(|k| !k.is_empty()).map(String::from) }
 pub fn gifs_here() -> bool { key().is_some() }
 #[tauri::command]
-pub async fn gifs(text: String, page: u32, place: String) -> Reply<Value> {
-    let from = if cfg!(feature = "driven") { std::env::var("SOMETHING_GIFS").unwrap_or(KLIPY.into()) } else { KLIPY.into() };
+pub async fn gifs(text: String, from: u32, tongue: String) -> Reply<Value> {
+    let there = if cfg!(feature = "driven") { std::env::var("SOMETHING_GIFS").unwrap_or(GIPHY.into()) } else { GIPHY.into() };
     let key = key().ok_or("There are no GIFs in this version yet.")?;
     let what = if text.trim().is_empty() { "trending" } else { "search" };
-    let mut link = reqwest::Url::parse(&format!("{from}/api/v1/{key}/gifs/{what}")).map_err(|_| "That didn’t work.")?;
-    link.query_pairs_mut().append_pair("page", &page.max(1).to_string()).append_pair("per_page", "24").append_pair("locale", &place);
-    if what == "search" { link.query_pairs_mut().append_pair("q", text.trim()); }
+    let mut link = reqwest::Url::parse(&format!("{there}/v1/gifs/{what}")).map_err(|_| "That didn’t work.")?;
+    link.query_pairs_mut().append_pair("api_key", &key).append_pair("limit", "24").append_pair("offset", &from.to_string()).append_pair("rating", "pg-13");
+    if what == "search" { link.query_pairs_mut().append_pair("q", &text.trim().chars().take(50).collect::<String>()).append_pair("lang", &tongue); }
     // Its address has the key in it, so an error never shows it.
     let answer = account::http()?.get(link).send().await.map_err(|_| OFFLINE)?;
     if answer.status().as_u16() == 429 { return Err("Too many GIFs for now. Try again later.".into()) }
