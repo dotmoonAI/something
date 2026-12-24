@@ -67,9 +67,9 @@ export class Sheet {
     if (kind === 'insertParagraph' || kind === 'insertLineBreak') { e.preventDefault(); if (this.part === this.name) this.go({ part: 1, a: 0, b: 0 }); else this.insert('\n'); return; }
     if (kind.startsWith('format')) return e.preventDefault(); this.hub.remember(this.note, /^(insertText|insertComposition|delete)/.test(kind) ? kind.slice(0, 6) + (/\s/.test(e.data ?? '') ? ' ' : '') : '');
   }
-  input() {
+  input(e) {
     if (this.part === this.name && /\n/.test(this.name.textContent)) this.name.textContent = this.name.textContent.replace(/\n/g, ' '); if (this.name.firstChild?.nodeName === 'BR') this.name.replaceChildren();
-    this.tidy(); this.note.title = this.name.textContent; this.note.text = this.read(); this.stir(); this.hub.wrote(this);
+    this.tidy(); this.note.title = this.name.textContent; this.note.text = this.read(); this.stir(); this.hub.wrote(this, e);
   }
   /** Text or a picture, where the cursor is. */
   insert(what) {
@@ -82,7 +82,7 @@ export class Sheet {
     const text = e.clipboardData.getData('text/plain').replace(/\r\n?/g, '\n'); if (!text) return; if (this.part === this.name) { this.hub.remember(this.note, ''); const s = this.spot(), t = this.name.textContent, more = text.replace(/\s+/g, ' '); this.name.textContent = t.slice(0, s.a) + more + t.slice(s.b); this.go({ part: 0, a: s.a + more.length, b: s.a + more.length }); this.input(); } else this.insert(text);
   }
   key(e) {
-    if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return; const s = this.spot(), one = s && s.a === s.b; if (!one || e.shiftKey) return; const inName = !s.part;
+    if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return; if (e.key === 'Tab') { e.preventDefault(); if (!e.shiftKey) this.hub.tab(this); return; } const s = this.spot(), one = s && s.a === s.b; if (!one || e.shiftKey) return; const inName = !s.part;
     if (inName && (e.key === 'ArrowDown' || e.key === 'ArrowRight' && s.a >= this.name.textContent.length)) { e.preventDefault(); this.go({ part: 1, a: 0, b: 0 }); }
     else if (!inName && (s.a === 0 && ['ArrowLeft', 'Backspace'].includes(e.key) || e.key === 'ArrowUp' && this.rect(this.body).y < this.body.getBoundingClientRect().top + this.move.at.bs * 1.5)) { e.preventDefault(); this.go({ part: 0, a: 1e9, b: 1e9 }); }
   }
@@ -101,7 +101,7 @@ export class Sheet {
   }
   /** Goes to where you are. `now` is without the way there. */
   look(now) {
-    const part = this.part; this.cur.style.display = part && !this.hub.drawing ? '' : 'none'; if (!part) return; const box = this.el.getBoundingClientRect(), r = this.rect(part), to = { x: r.x - box.left, y: r.y - box.top, h: r.h };
+    const part = this.part; if (!part && this.hub.posing) return; this.cur.style.display = part && !this.hub.drawing ? '' : 'none'; if (!part) return; const k = this.hub.scale; const box = this.el.getBoundingClientRect(), r = this.rect(part), to = { x: (r.x - box.left) / k, y: (r.y - box.top) / k, h: r.h };
     if (now || !this.at.h || Math.abs(to.y - this.at.y) > 4 && Math.abs(to.x - this.at.x) > 300) { this.where.end(); this.where.put(to); } else this.where.go(to, { stiff: 1500, loose: .9 }); return r;
   }
   stir() { this.wave = .24; this.stirring ??= each((ms, step) => { this.t = ms / 1000; this.wave *= Math.exp(-step * 3.2); if (this.wave < .01) this.wave = 0; this.draw(); if (!this.wave) { this.stirring = null; return false; } }); this.cur.style.animation = 'none'; clearTimeout(this.rest); this.rest = setTimeout(() => { this.cur.style.animation = ''; }, 600); }

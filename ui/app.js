@@ -2,8 +2,11 @@ import { clamp, each, pause, still, tween } from './spring.js';
 import { COLORS, Note } from './note.js';
 import { table } from './desk.js';
 import { LOGO, sign, svg } from './squiggle.js';
-import { WALLS, dress, samples } from './wall.js';
+import { WALLS, dress } from './wall.js';
 import { say, sentence, speak } from './say.js';
+import { thinker } from './think.js';
+import { gifs } from './gifs.js';
+import { far } from './far.js';
 
 const { invoke } = window.__TAURI__.core, { listen } = window.__TAURI__.event, $ = id => document.getElementById(id), root = document.documentElement, make = (kind, name, text) => { const e = document.createElement(kind); if (name) e.className = name; if (text != null) e.textContent = text; return e; };
 const deskEl = $('desk'), over = $('over'), does = $('does'), toastEl = $('toast'), touch = matchMedia('(hover: none)').matches; document.body.classList.toggle('touch', touch);
@@ -16,15 +19,17 @@ const oops = e => tell(String(e?.message ?? e) || 'That didn’t work.');
 
 // ---- keeping: every note is written down half a second after you stop
 const hub = {
-  drawing: false,
+  drawing: false, posing: false, scale: 1,
   cursor() { const c = settings.cursor ?? 'fit'; return c === 'fit' ? { pages: 'line', pile: 'marker', days: 'dot' }[D.mode] ?? 'line' : c; },
-  wrote(sheet) { D.wrote(sheet); later(sheet.note); see(); side(); },
-  moved(changed) { side(); wear(); if (changed) does.classList.remove('on'); },
+  wrote(sheet, e) { D.wrote(sheet); later(sheet.note); see(); side(); T.wrote(sheet, e); },
+  tab: sheet => T.take(sheet),
+  moved(changed) { if (T.last !== D.now) { T.drop(); T.went(T.last); T.last = D.now; } side(); wear(); if (changed) does.classList.remove('on'); },
   /** What it looked like before this, so that Ctrl Z knows. A word is one step. */
   remember(note, kind) { const now = Date.now(), last = note.last; note.last = { kind, now }; if (kind && last?.kind === kind && now - last.now < 900) return; (note.past ??= []).push(shot(note)); if (note.past.length > 300) note.past.shift(); note.future = []; },
   async bring(files, { sheet, x, y, wall } = {}) { for (const file of files) try { const src = await keep(file), note = sheet?.note ?? D.now; if (wall || !sheet) paper(src, x == null ? undefined : [x, y]); else if (x != null) stick(sheet, src, file.name, x, y); else put(sheet, src, file.name); } catch (e) { oops(e); } },
 };
 const D = table({ desk: deskEl, world: $('world'), hub });
+const T = thinker({ invoke, D, settings: () => settings, learnt: me => { start.me = me; }, tell }); document.body.append(T.about); T.about.onclick = () => { const n = T.about.note; T.hide(); visit(n); };
 const shot = note => ({ title: note.title, text: note.text, look: JSON.stringify(note.look), spot: D.sheet(note)?.spot() });
 const saving = new Map();
 function later(note) { clearTimeout(note.timer); note.dirty = true; note.timer = setTimeout(() => store(note), 500); }
@@ -98,7 +103,7 @@ function aim(sheet, e) { const p = document.caretPositionFromPoint?.(e.clientX, 
 function pen(e, g = grab) { const { sheet, box, em, pts } = g; const p = [(e.clientX - box.left) / em, (e.clientY - box.top) / em], q = pts.at(-1); if (pts.length > 1 && Math.hypot(p[0] - q[0], p[1] - q[1]) < 5 && g === grab) return; pts.push(p); const f = n => Math.round(n); let d = `M${f(pts[0][0])} ${f(pts[0][1])}`; for (let i = 1; i < pts.length - 1; i++) d += `Q${f(pts[i][0])} ${f(pts[i][1])} ${f((pts[i][0] + pts[i + 1][0]) / 2)} ${f((pts[i][1] + pts[i + 1][1]) / 2)}`; d += `L${f(pts.at(-1)[0])} ${f(pts.at(-1)[1])}`; const ink = sheet.note.look.ink; ink[ink.length - 1] = d; sheet.dress(); }
 function draw(on = !hub.drawing) { hub.drawing = on; document.body.classList.toggle('drawing', on); if (on) { document.activeElement?.blur?.(); tell('Draw. Esc when you’re done.'); } else { toastEl.classList.remove('on'); if (D.now) D.focus(D.now); } }
 
-document.addEventListener('selectionchange', () => { const s = D.now && D.sheet(D.now); if (!s?.part) return; const r = s.look(); if (r && !grab) { const low = innerHeight - 90, up = 84; if (r.y > low) deskEl.scrollTop += r.y - low; else if (r.y < up && deskEl.scrollTop) deskEl.scrollTop -= up - r.y; } });
+document.addEventListener('selectionchange', () => { const s = D.now && D.sheet(D.now); T.moved(s); if (!s?.part) return; const r = s.look(); if (r && !grab) { const low = innerHeight - 90, up = 84; if (r.y > low) deskEl.scrollTop += r.y - low; else if (r.y < up && deskEl.scrollTop) deskEl.scrollTop -= up - r.y; } });
 document.addEventListener('focusin', e => { const s = e.target.closest?.('.sheet')?.sheet; if (s && (D.now !== s.note || !D.held)) { if (D.now !== s.note) sweep(s.note); D.focus(s.note, null); } });
 document.addEventListener('focusout', () => setTimeout(() => { for (const s of D.sheets.values()) if (!s.part) s.look(); }));
 let idle; function moving() { document.body.classList.add('moving'); clearTimeout(idle); idle = setTimeout(() => document.body.classList.remove('moving'), 1600); }
@@ -112,13 +117,13 @@ function side() {
   for (const b of sideEl.children) b.classList.toggle('on', b.note === D.now);
 }
 function paintSide() { let i = 0; const n = Math.max(1, Math.min(12, signs.size)); for (const s of signs.values()) { const lag = Math.min(i++, 11) / n * .45; const k = clamp((shown - lag) / .55); s.far(k < .5 ? 4 * k ** 3 : 1 - (2 - 2 * k) ** 3 / 2); } }
-function showSide(on) { on = on || settings.when === 'always'; if (on === sideOn) return; sideOn = on; sideEl.classList.toggle('open', on); if (!on) tip.classList.remove('on'); else [...sideEl.children].find(b => b.note === D.now)?.scrollIntoView({ block: 'nearest' }); sideStop ??= each((_, step) => { shown = still.matches ? +sideOn : clamp(shown + (sideOn ? step / .75 : -step / .4)); paintSide(); if (shown === +sideOn) { sideStop = null; return false; } }); }
-let near = false; addEventListener('pointermove', e => { if (e.pointerType === 'touch' || grab) return; const wide = sideEl.offsetWidth, was = near; near = near ? e.clientX < wide + 24 : e.clientX < 16 && e.clientY > 44; if (near !== was) showSide(near || held); }); document.addEventListener('pointerleave', () => { near = false; if (!held) showSide(false); });
+function showSide(on) { on = on || hub.posing || settings.when === 'always'; if (on === sideOn) return; sideOn = on; sideEl.classList.toggle('open', on); if (!on) tip.classList.remove('on'); else [...sideEl.children].find(b => b.note === D.now)?.scrollIntoView({ block: 'nearest' }); sideStop ??= each((_, step) => { shown = still.matches ? +sideOn : clamp(shown + (sideOn ? step / .75 : -step / .4)); paintSide(); if (shown === +sideOn) { sideStop = null; return false; } }); }
+let near = false; addEventListener('pointermove', e => { if (e.pointerType === 'touch' || grab || hub.posing) return; const wide = sideEl.offsetWidth, was = near; near = near ? e.clientX < wide + 24 : e.clientX < 16 && e.clientY > 44; if (near !== was) showSide(near || held); }); document.addEventListener('pointerleave', () => { near = false; if (!held) showSide(false); });
 
 // ---- keys: hold Ctrl and everything you can do shows up
-const caps = new Map(); function help() { const cap = k => { const e = make('kbd', '', k); caps.set(k, e); return e; }; does.replaceChildren(sentence('{Ctrl} and {N} for a new note, {K} to find one, {D} to draw, {E} for another color.', cap), make('br'), sentence('{1} for pages, {2} for the pile, {3} for days, {,} for settings.', cap)); }
+const caps = new Map(); const gifKey = () => start.gifs ? '{Ctrl} and {N} for a new note, {K} to find one, {G} for a gif, {D} to draw, {E} for another color.' : '{Ctrl} and {N} for a new note, {K} to find one, {D} to draw, {E} for another color.'; function help() { const cap = k => { const e = make('kbd', '', k); caps.set(k, e); return e; }; does.replaceChildren(sentence(gifKey(), cap), make('br'), sentence('{1} for pages, {2} for the pile, {3} for days, {,} for settings.', cap)); }
 let held = false, holding; const release = () => { clearTimeout(holding); if (!held) return; held = false; does.classList.remove('on'); showSide(near); for (const e of caps.values()) e.classList.remove('hit'); };
-const KEYS = { n: () => { sweep(); fresh(); }, k: () => find(), d: () => draw(), e: recolor, ',': () => options(), s: () => { settle(); tell('It saves itself.'); }, 1: () => way('pages'), 2: () => way('pile'), 3: () => way('days'), z: () => D.now && turn(D.now, 'past', 'future'), y: () => D.now && turn(D.now, 'future', 'past'), Z: () => D.now && turn(D.now, 'future', 'past') };
+const KEYS = { n: () => { sweep(); fresh(); }, k: () => find(), d: () => draw(), g: () => search(), e: recolor, ',': () => options(), s: () => { settle(); tell('It saves itself.'); }, 1: () => way('pages'), 2: () => way('pile'), 3: () => way('days'), z: () => D.now && turn(D.now, 'past', 'future'), y: () => D.now && turn(D.now, 'future', 'past'), Z: () => D.now && turn(D.now, 'future', 'past') };
 addEventListener('keydown', e => {
   if (e.key === 'Control' && !e.repeat && !layer) { clearTimeout(holding); holding = setTimeout(() => { held = true; does.classList.add('on'); caps.get('Ctrl')?.classList.add('hit'); showSide(true); }, 380); return; }
   if (e.key === 'Escape') { if (layer) return shut(); if (hub.drawing) return draw(false); if (picked) return pick(null); if (D.mode === 'pile') return D.drop(); return; }
@@ -126,25 +131,51 @@ addEventListener('keydown', e => {
   if (!e.ctrlKey && !e.metaKey || e.altKey) return; clearTimeout(holding); if (layer && layer.id === 'door') return;
   if (e.shiftKey && ['Delete', 'Backspace'].includes(e.key)) { e.preventDefault(); release(); return bin(); }
   if (['ArrowUp', 'ArrowDown', 'Tab'].includes(e.key) && !e.shiftKey && !layer) { e.preventDefault(); const list = D.order(), i = list.indexOf(D.now) + (e.key === 'ArrowUp' ? -1 : 1); if (list[i]) visit(list[i]); return; }
-  const go = KEYS[e.key] ?? KEYS[e.key.toLowerCase()]; if (!go) { if (['p', 'r', 'f', 'g', 'u', 'j', 'o', 'h'].includes(e.key.toLowerCase())) { e.preventDefault(); if (e.key.toLowerCase() === 'f') find(); } return; } if (layer && ['z', 'y', 'Z'].includes(e.key)) return; e.preventDefault(); const cap = caps.get(e.key.toUpperCase()); cap?.classList.add('hit'); setTimeout(() => { release(); cap?.classList.remove('hit'); }, held ? 170 : 0); if (layer) shut(true); go();
+  const go = KEYS[e.key] ?? KEYS[e.key.toLowerCase()]; if (!go) { if (['p', 'r', 'f', 'u', 'j', 'o', 'h'].includes(e.key.toLowerCase())) { e.preventDefault(); if (e.key.toLowerCase() === 'f') find(); } return; } if (layer && ['z', 'y', 'Z'].includes(e.key)) return; e.preventDefault(); const cap = caps.get(e.key.toUpperCase()); cap?.classList.add('hit'); setTimeout(() => { release(); cap?.classList.remove('hit'); }, held ? 170 : 0); if (e.key === ',' && layer?.id === 'settings') return shut(); if (layer) shut(true); go();
 });
 addEventListener('keyup', e => { if (e.key === 'Control') release(); }); addEventListener('blur', () => { release(); settle(); }); addEventListener('contextmenu', e => { if (!e.target.closest?.('.on .name, .on .body, input')) e.preventDefault(); });
 
 // ---- pages on top: settings, finding, the door
-function show(id, solid) { shut(true); release(); if (hub.drawing) draw(false); const spot = D.now && D.sheet(D.now)?.spot(); layer = { id, spot, end: [] }; over.replaceChildren(); over.className = solid ? 'solid' : ''; over.hidden = false; document.body.classList.add('layer'); over.scrollTop = 0; document.activeElement?.blur?.(); return over; }
+function show(id, solid) { shut(true); release(); if (hub.drawing) draw(false); const spot = D.now && D.sheet(D.now)?.spot(); T.drop(); T.hide(); layer = { id, spot, end: [] }; over.replaceChildren(); over.className = solid ? 'solid' : ''; over.hidden = false; document.body.classList.add('layer'); over.scrollTop = 0; document.activeElement?.blur?.(); return over; }
 function shut(quick) { if (!layer) return; const { spot, end } = layer; end.forEach(f => f()); layer = null; document.body.classList.remove('layer'); const old = over.cloneNode(true); over.hidden = true; if (!still.matches) { old.removeAttribute('id'); old.style.cssText = 'position:fixed;inset:0;z-index:50;pointer-events:none;overflow:hidden'; old.id = 'over'; document.body.append(old); old.animate({ opacity: [1, 0], transform: ['none', 'scale(.98)'] }, { duration: 200, fill: 'forwards' }).finished.then(() => old.remove()); } if (!quick && D.now && D.mode && (D.mode === 'pages' || spot)) { D.focus(D.now, null); D.sheet(D.now)?.go(spot ?? undefined); } }
 const enter = (e, i) => { e.classList.add('in'); e.style.setProperty('--i', i); return e; };
 function word(text, press) { const b = make('button', 'word'), s = make('span', '', say(text)); b.append(s); b.say = t => { s.textContent = say(t); b.classList.remove('hit'); void b.offsetWidth; b.classList.add('hit'); setTimeout(() => b.classList.remove('hit'), 420); }; b.onclick = () => press(b); return b; }
-const CHOICES = { letters: [['normal', 'normal'], ['thin', 'thin'], ['fat', 'fat']], cursor: [['fit', 'whatever fits'], ['line', 'a line'], ['marker', 'a marker'], ['dot', 'a dot']], side: [['squiggles', 'squiggles'], ['names', 'names'], ['dots', 'dots']], when: [['need', 'when I need them'], ['always', 'always']], open: [['pages', 'pages'], ['pile', 'a pile'], ['days', 'days']] };
+const CHOICES = { letters: [['normal', 'Normal letters'], ['thin', 'Thin letters'], ['fat', 'Fat letters']], cursor: [['fit', 'Whatever fits'], ['line', 'A line'], ['marker', 'A marker'], ['dot', 'A dot']], side: [['squiggles', 'Squiggles'], ['names', 'Names'], ['dots', 'Dots']], open: [['pages', 'Pages'], ['pile', 'A pile'], ['days', 'Days']] };
 const wallName = () => WALLS.find(w => w[0] === (settings.wall ?? ''))?.[1] ?? 'something of mine';
 function apply() { root.classList.toggle('thin', settings.letters === 'thin'); root.classList.toggle('fat', settings.letters === 'fat'); D.layout(); side(); showSide(near); wear(); }
 function options() {
-  const box = show('settings'); let strip; const cycle = name => { const all = CHOICES[name], at = () => Math.max(0, all.findIndex(c => c[0] === settings[name])); return word(all[at()][1], b => { const next = all[(at() + 1) % all.length]; set(name, next[0]); b.say(next[1]); apply(); }); };
-  const wall = word(wallName(), () => { if (strip) { strip.end(); strip.el.remove(); strip = null; return; } const el = make('div'); el.id = 'strip'; const done = (value, b) => { const r = b.getBoundingClientRect(); set('wall', value); if (D.now?.look.wall && D.mode === 'pages') { delete D.now.look.wall; later(D.now); } wear([r.left + r.width / 2, r.top + r.height / 2]); wall.say(wallName()); strip.show(value); }; strip = { el, ...samples(el, settings.wall ?? '', done, b => { const f = make('input'); f.type = 'file'; f.accept = 'image/*,video/*'; f.onchange = async () => { try { if (f.files[0]) done(await keep(f.files[0]), b); } catch (e) { oops(e); } }; f.click(); }, say) }; layer.end.push(strip.end); wall.closest('p').after(el); });
-  const things = { wall, letters: cycle('letters'), cursor: cycle('cursor'), side: cycle('side'), when: cycle('when'), open: cycle('open'), folder: word('this folder', () => invoke('folder').catch(oops)) };
-  box.append(enter(make('h1', '', say('Settings')), 0)); ['The page wears {wall}, in {letters} letters.', 'I write with {cursor}.', 'The side shows {side}, {when}.', 'My notes open as {open}.', 'They are files in {folder}.'].forEach((t, i) => { const p = enter(make('p'), i + 1); p.append(sentence(t, k => things[k])); box.append(p); });
-  const low = enter(make('p', 'low'), 6); low.append(sentence('You’re in as {who}.', () => start.account ?? ''), ' ', word('Sign out', async () => { await settle(); invoke('sign_out'); }), make('br'), sentence('This is Something {version}.', () => start.version), ' '); const fresh = make('span'); low.append(fresh); box.append(low);
-  invoke('newest').then(v => { if (!v) return; const get = word('Get it', async () => { try { await settle(); const stop = await listen('far', e => { fresh.replaceChildren(sentence('Getting it, {far}', () => Math.round(e.payload * 100) + '%')); }); await invoke('renew'); stop(); await invoke('reopen'); } catch (e) { oops(e); } }); fresh.replaceChildren(sentence('There’s a newer one. {get}', () => get)); }, () => {});
+  const writing = () => D.mode === 'pages' && !!D.now, sheet = () => D.now && D.sheet(D.now), now = name => CHOICES[name][Math.max(0, CHOICES[name].findIndex(c => c[0] === settings[name]))], next = name => { const all = CHOICES[name]; set(name, all[(all.indexOf(now(name)) + 1) % all.length][0]); apply(); };
+  // The cursor goes to the end of its line, where grey words would be.
+  const was = sheet()?.spot(); if (writing()) { const t = D.now.text, a = was?.part ? t.indexOf('\n', was.a) : t.indexOf('\n'); sheet().go({ part: 1, a: a < 0 ? 1e9 : a, b: a < 0 ? 1e9 : a }); }
+  hub.posing = true; const box = show('settings'); if (was) layer.spot = was; showSide(true); const low = make('p', 'low'), more = make('span'); low.append(`Something ${start.version} · ${say('Built with Llama')}`, more);
+  const wear1 = (value, from) => { set('wall', value); if (D.now?.look.wall && D.mode === 'pages') { delete D.now.look.wall; later(D.now); } wear(from); };
+  far({ box, hub, low, end: f => layer.end.push(f, () => { hub.posing = false; showSide(false); }),
+    page: { wall: $('wall'), desk: deskEl, side: sideEl, sheet, writing, sheets: () => [...D.sheets.values()], greyOn: () => settings.suggest !== 'nothing', close: () => shut(), back() { const s = D.now && D.sheet(D.now); if (s?.part) s.look(true); } },
+    parts: {
+      wall: { says: () => { const n = say(wallName()); return n[0].toUpperCase() + n.slice(1); }, does: from => { const i = WALLS.findIndex(w => w[0] === (settings.wall ?? '')); wear1(WALLS[(i + 1) % WALLS.length][0], from); } },
+      letters: { says: () => say(now('letters')[1]), does: () => next('letters') }, cursor: { says: () => say(now('cursor')[1]), does: () => next('cursor') },
+      grey: { says: () => say(settings.suggest === 'nothing' ? 'No suggestions' : 'Suggestions'), does: () => set('suggest', settings.suggest === 'nothing' ? 'words' : 'nothing') },
+      side: { says: () => say(now('side')[1]) + (settings.when === 'always' ? ', ' + say('always') : ''), does: () => { const last = now('side')[0] === 'dots'; if (last) set('when', settings.when === 'always' ? 'need' : 'always'); next('side'); } },
+    },
+    signs: {
+      open: { says: () => say(now('open')[1]), draw: () => now('open')[0], does: () => { next('open'); way(settings.open); document.activeElement?.blur?.(); } },
+      photo: { says: () => say('A photo of yours'), does: from => { const f = make('input'); f.type = 'file'; f.accept = 'image/*,video/*'; f.onchange = async () => { try { if (f.files[0]) wear1(await keep(f.files[0])); } catch (e) { oops(e); } }; f.click(); } },
+      me: { says: () => say('What I know'), does: () => me() },
+      chain: { says: () => say(settings.chain ? 'Open to Moonwalk and your AI' : 'Closed to other apps'), open: () => !!settings.chain, does: async () => { try { const on = !settings.chain, text = await invoke('chain', { on }); settings.chain = on; if (on) tell('Give this to your AI once.', 'Copy it', () => navigator.clipboard.writeText(text).then(() => tell('Copied.'), oops)); } catch (e) { oops(e); } } },
+      folder: { says: () => say('Your files'), does: () => invoke('folder').catch(oops) },
+      you: { says: () => start.account ?? '', sure: () => say('Sign out?'), does: async () => { await settle(); await invoke('sign_out'); } },
+    } });
+  invoke('newest').then(v => { if (!v) return; const get = word('Get the new one', async () => { try { await settle(); const stop = await listen('far', e => { more.replaceChildren(' · ', Math.round(e.payload * 100) + '%'); }); await invoke('renew'); stop(); await invoke('reopen'); } catch (e) { oops(e); } }); more.replaceChildren(' · ', get); }, () => {});
+}
+/** Everything it knows about you, and pressing one makes it forget. */
+function me() {
+  const box = show('me'), logo = svg('svg', { viewBox: '0 0 188 98', class: 'melogo' }), line = svg('path', { d: LOGO, pathLength: 1 }, logo), all = make('div'), low = enter(make('p', 'low'), 8); all.id = 'facts'; box.append(logo, all, low); tween(900, k => line.setAttribute('stroke-dasharray', k >= 1 ? 'none' : `${k} 2`));
+  const paint = first => { const list = start.me ?? []; if (!list.length) { all.replaceChildren(enter(make('p', '', say('I don’t know anything about you yet. Write a little.')), 1)); low.textContent = ''; return; } if (first) { all.replaceChildren(...list.map((fact, i) => { const b = enter(make('button', '', fact), Math.min(i, 12)); b.style.color = COLORS[i % COLORS.length][2]; b.onclick = async () => { try { start.me = await invoke('forget', { fact }); b.classList.add('gone'); await pause(420); const from = b.offsetHeight; b.style.overflow = 'hidden'; await b.animate({ height: [from + 'px', '0px'], opacity: [.3, 0] }, { duration: still.matches ? 1 : 240, easing: 'ease-out' }).finished; b.remove(); paint(); } catch (e) { oops(e); } }; return b; })); low.replaceChildren(say('Press one and I forget it. It’s all in one file on this computer.'), ' ', word(settings.remember === 'nothing' ? 'Start remembering' : 'Stop remembering', b => { const off = settings.remember !== 'nothing'; set('remember', off ? 'nothing' : 'all'); b.say(off ? 'Start remembering' : 'Stop remembering'); }), ' ', word('Forget everything', async () => { start.me = await invoke('forget', {}); paint(); })); } }; paint(true);
+}
+/** A GIF: in the line, stuck anywhere, or as the wallpaper. */
+function search() {
+  if (!start.gifs) return tell('There are no GIFs in this version yet.'); const box = show('gif'); layer.back = true;
+  gifs({ box, invoke, oops, end: f => layer.end.push(f), take(src, name, how, r) { shut(); const s = D.sheet(D.now); if (how === 'wall') paper(src, [r.left + r.width / 2, r.top + r.height / 2]); else if (s && how === 'stick') { const b = s.in.getBoundingClientRect(); stick(s, src, name, Math.min(b.right - 60, b.left + b.width * .8), clamp(s.body.getBoundingClientRect().bottom + s.move.at.bs * 3.4, 120, innerHeight - 120)); } else if (s) put(s, src, name); } });
 }
 const bare = t => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 function find() {
@@ -164,8 +195,9 @@ function door() {
 // ---- beginning
 function home() { side(); const first = D.order()[0]; if (!D.notes.length) { fresh(); D.go(settings.open ?? 'pages', D.now); D.focus(D.now); } else if ((settings.open ?? 'pages') === 'pages') D.open([...D.notes].sort((a, b) => b.time - a.time)[0], 'pages'); else D.go(settings.open, first); showSide(false); }
 listen('changed', async () => { const { notes, gone } = await invoke('news'); for (const { file, text, time } of notes) { const was = D.notes.find(n => n.file === file); if (was) { if (was.dirty) continue; const spot = D.sheet(was)?.spot(); hub.remember(was, ''); was.read(file, text); was.base = was.text; was.time = time; D.sheet(was)?.show(); if (spot) D.sheet(was).go(spot); } else { const note = new Note({ file, text, time }); note.base = note.text; note.look.color ??= D.notes.length % COLORS.length; D.notes.push(note); } } for (const file of gone) { const note = D.notes.find(n => n.file === file); if (!note || note.dirty) continue; note.thrown = true; D.notes.splice(D.notes.indexOf(note), 1); D.sheets.get(note)?.end(); D.sheets.delete(note); if (note === D.now) { D.now = null; D.held = false; if (D.mode === 'pages') D.notes.length ? D.open(D.order()[0]) : fresh(); } } D.layout({ soft: true }); side(); });
+listen('chain', ({ payload: { do: what, name } }) => { const go = () => { const n = D.notes.find(n => n.name === name); if (n) visit(n); }; tell(what === 'made' ? 'There’s a new note.' : 'Something was added.', name, go); });
 listen('account', () => { start.account = null; shut(true); door(); });
 for (const b of document.querySelectorAll('[data-win]')) b.onclick = async () => { if (b.dataset.win === 'close') await Promise.race([settle(), pause(1500)]); invoke(`plugin:window|${b.dataset.win}`); };
 start = await invoke('start'); settings = start.settings; speak(start.portuguese); help(); await Promise.all([200, 500, 650, 900].map(w => document.fonts.load(`${w} 40px Hanken`)));
 D.begin(start.notes.map(n => { const note = new Note(n); note.base = note.text; return note; })); D.order().reverse().forEach((n, i) => { n.look.color ??= i % COLORS.length; }); apply(); if (start.account) home(); else door(); setTimeout(() => invoke('shown'));
-window.app = { D, hub, settle };
+window.app = { D, hub, settle, T };

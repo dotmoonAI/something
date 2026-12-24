@@ -71,6 +71,26 @@ impl Notes {
         let base = tame(name);
         (1..).map(|n| if n == 1 { format!("{base}.md") } else { format!("{base} {n}.md") }).find(|f| was.is_some_and(|w| same(w, f)) || !self.folder.join(f).exists()).unwrap()
     }
+    // ---- what other apps do. They write like any other program would, so the page hears about it the usual way.
+
+    pub fn all(&self) -> Vec<Note> { let mut all: Vec<Note> = self.names().into_iter().filter_map(|file| Some(Note { text: self.read(&file)?, time: time(&self.folder.join(&file)), file })).collect(); all.sort_by_key(|n| std::cmp::Reverse(n.time)); all }
+    /// The one they mean: by its file, or by its name however they wrote it.
+    pub fn one(&self, name: &str) -> Option<Note> { let want = name.trim().to_lowercase(); self.all().into_iter().find(|n| [n.file.to_lowercase(), n.title().to_lowercase(), n.file.trim_end_matches(".md").to_lowercase()].contains(&want)) }
+    pub fn add(&self, title: &str, text: &str) -> io::Result<String> {
+        let _turn = self.seen.lock().unwrap();
+        let file = self.free(title, None);
+        let look = if file.trim_end_matches(".md") == title { String::new() } else { format!("\n\n<!-- something {} -->", serde_json::json!({ "title": title }).to_string().replace('>', "\\u003e")) };
+        self.put(&file, &format!("{}{look}\n", text.trim_end()))?;
+        Ok(file)
+    }
+    pub fn append(&self, note: &Note, text: &str) -> io::Result<()> {
+        let _turn = self.seen.lock().unwrap();
+        let now = self.read(&note.file).ok_or(io::ErrorKind::NotFound)?;
+        let (words, look) = split(&now);
+        self.put(&note.file, &format!("{}\n{}\n{}", words.trim_end(), text.trim(), if look.is_empty() { String::new() } else { format!("\n{look}\n") }))
+    }
+    fn put(&self, file: &str, text: &str) -> io::Result<()> { fs::create_dir_all(&self.folder)?; let half = self.folder.join(format!(".{file}.half")); fs::write(&half, text)?; fs::rename(half, self.folder.join(file)) }
+
     pub fn throw(&self, file: &str) -> io::Result<()> {
         if !plain(file) { return Err(io::ErrorKind::InvalidInput.into()) }
         self.seen.lock().unwrap().remove(file);
@@ -98,6 +118,15 @@ impl Notes {
         let (all, part) = (bytes.len(), range.and_then(|r| r.strip_prefix("bytes=")).and_then(|r| r.split_once('-')));
         let Some((from, to)) = part.and_then(|(a, b)| Some((a.parse::<usize>().ok()?, b.parse::<usize>().unwrap_or(all.saturating_sub(1)).min(all.saturating_sub(1))))).filter(|(a, b)| a <= b && *b < all) else { return Some(Kept { kind, bytes, part: None }) };
         Some(Kept { kind, bytes: bytes[from..=to].to_vec(), part: Some(format!("bytes {from}-{to}/{all}")) })
+    }
+}
+/// What it says, and the line that says how it looks.
+fn split(text: &str) -> (&str, &str) { match text.rfind("<!-- something {") { Some(at) if text.trim_end().ends_with("-->") => (text[..at].trim_end(), text[at..].trim_end()), _ => (text.trim_end(), "") } }
+impl Note {
+    pub fn words(&self) -> &str { split(&self.text).0 }
+    pub fn title(&self) -> String {
+        let look = split(&self.text).1.trim_start_matches("<!-- something ").trim_end_matches("-->");
+        serde_json::from_str::<serde_json::Value>(look).ok().and_then(|l| l["title"].as_str().map(String::from)).unwrap_or_else(|| self.file.trim_end_matches(".md").into())
     }
 }
 pub struct Kept { pub kind: &'static str, pub bytes: Vec<u8>, pub part: Option<String> }
@@ -142,6 +171,17 @@ mod tests {
         assert_eq!(fs::read_to_string(n.folder.join("A.md")).unwrap(), "mine\r\nand theirs");
         assert_eq!(n.save(Some("A.md"), "A", "both").unwrap().theirs, None);
         assert_eq!(fs::read_to_string(n.folder.join("A.md")).unwrap(), "both");
+    }
+    #[test]
+    fn other_apps_write_too() {
+        let (_d, n) = some();
+        n.save(None, "A", "a\n\n<!-- something {\"color\":3} -->\n").unwrap();
+        n.append(&n.one("a").unwrap(), "b").unwrap();
+        assert_eq!(fs::read_to_string(n.folder.join("A.md")).unwrap(), "a\nb\n\n<!-- something {\"color\":3} -->\n");
+        assert_eq!((n.add("What?", "hm").unwrap().as_str(), n.add("Plain", "x").unwrap().as_str()), ("What.md", "Plain.md"));
+        assert_eq!((n.one("what?").unwrap().title().as_str(), n.one("What?").unwrap().words()), ("What?", "hm"));
+        assert_eq!(fs::read_to_string(n.folder.join("Plain.md")).unwrap(), "x\n");
+        assert_eq!(n.news(false).notes.len(), 3); assert!(n.one("nope").is_none());
     }
     #[test]
     fn hears_the_news() {

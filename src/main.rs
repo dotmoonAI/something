@@ -1,7 +1,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod account;
+mod chain;
 mod notes;
 mod os;
+mod think;
 mod update;
 
 use base64::{prelude::BASE64_STANDARD, Engine};
@@ -17,13 +19,13 @@ pub fn words(e: std::io::Error) -> String {
     match e.kind() { NotFound => "It’s gone.", PermissionDenied => "I’m not allowed to do that here.", StorageFull => "There’s no room left on this disk.", Unsupported => "I can’t keep that kind of file.", _ => "That didn’t work." }.into()
 }
 
-pub struct App { data: PathBuf, settings: Mutex<Value>, notes: Notes, watcher: Mutex<Option<notify::RecommendedWatcher>>, portuguese: bool, next: Mutex<Option<PathBuf>>, account: account::Account }
+pub struct App { data: PathBuf, settings: Mutex<Value>, notes: Notes, watcher: Mutex<Option<notify::RecommendedWatcher>>, portuguese: bool, next: Mutex<Option<PathBuf>>, account: account::Account, chain: chain::Chain, think: think::Think }
 impl App {
-    fn bare(data: PathBuf, notes: PathBuf) -> Self { App { account: account::Account::open(&data), data, notes: Notes::open(notes), settings: Mutex::new(json!({})), watcher: Mutex::default(), portuguese: false, next: Mutex::default() } }
+    fn bare(data: PathBuf, notes: PathBuf) -> Self { App { account: account::Account::open(&data), chain: Default::default(), think: think::Think::open(&data), data, notes: Notes::open(notes), settings: Mutex::new(json!({})), watcher: Mutex::default(), portuguese: false, next: Mutex::default() } }
 }
 
 #[tauri::command(async)]
-fn start(state: State<App>) -> Value { json!({ "settings": *state.settings.lock().unwrap(), "portuguese": state.portuguese, "version": env!("CARGO_PKG_VERSION"), "updated": update::spot(std::env::args()).is_some(), "account": state.account.name(), "notes": state.notes.news(true).notes, "gifs": option_env!("KLIPY_KEY").filter(|k| !k.is_empty()) }) }
+fn start(state: State<App>) -> Value { json!({ "settings": *state.settings.lock().unwrap(), "portuguese": state.portuguese, "version": env!("CARGO_PKG_VERSION"), "updated": update::spot(std::env::args()).is_some(), "account": state.account.name(), "notes": state.notes.news(true).notes, "gifs": think::gifs_here(), "me": state.think.me() }) }
 #[tauri::command]
 fn set(state: State<App>, name: String, value: Value) {
     let mut all = state.settings.lock().unwrap();
@@ -115,6 +117,8 @@ fn driven(app: AppHandle) {
 
 const BLACK: tauri::window::Color = tauri::window::Color(0, 0, 0, 255);
 fn main() {
+    // Started by an AI app: then it only passes on what that one wants.
+    if std::env::args().nth(1).as_deref() == Some("--mcp") { return chain::bridge() }
     update::clean_up();
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| if let Some(window) = app.get_webview_window("main") { let _ = window.unminimize(); let _ = window.set_focus(); }))
@@ -133,7 +137,7 @@ fn main() {
                 if let Ok(reply) = reply { answer.respond(reply) }
             });
         })
-        .invoke_handler(tauri::generate_handler![start, set, news, save, throw, keep, folder, browse, newest, renew, reopen, shown, account::sign_in, account::sign_in_stop, account::sign_out])
+        .invoke_handler(tauri::generate_handler![start, set, news, save, throw, keep, folder, browse, newest, renew, reopen, shown, think::finish, think::learn, think::forget, think::gifs, chain::chain, account::sign_in, account::sign_in_stop, account::sign_out])
         .setup(|app| {
             let data = app.path().app_data_dir()?;
             fs::create_dir_all(&data)?;
@@ -156,6 +160,7 @@ fn main() {
                 if full { let _ = window.maximize(); }
             }
             watch(app.handle());
+            if app.state::<App>().settings.lock().unwrap()["chain"] == true { let _ = chain::listen(app.handle()); }
             tauri::async_runtime::spawn(account::check(app.handle().clone()));
             #[cfg(all(feature = "driven", unix))]
             { let handle = app.handle().clone(); std::thread::spawn(move || driven(handle)); }

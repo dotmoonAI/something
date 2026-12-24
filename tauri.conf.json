@@ -7,7 +7,7 @@
     "withGlobalTauri": true,
     "windows": [],
     "security": {
-      "csp": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' blob: data: kept: http://kept.localhost https://static.klipy.com; media-src blob: kept: http://kept.localhost; connect-src 'self' ipc: http://ipc.localhost https://api.klipy.com"
+      "csp": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' blob: data: kept: http://kept.localhost https://*.klipy.com; media-src https://*.klipy.com blob: kept: http://kept.localhost; connect-src 'self' ipc: http://ipc.localhost"
     }
   },
   "bundle": { "active": true, "targets": ["deb"], "category": "Productivity", "shortDescription": "Notes that remember you.", "icon": ["icons/icon.png", "icons/icon.ico"] }

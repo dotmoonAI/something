@@ -1,7 +1,7 @@
 // What a note is: a title, a text, and how it looks. All of it is in one plain file.
 /** Paper, what is written on it, and the line in the dark. */
 export const COLORS = [['#ffb52e', '#2a1a00', '#ff9f1c'], ['#5ecbff', '#00263a', '#2ec4ff'], ['#ff6fa3', '#3d0018', '#ff4d8d'], ['#b794ff', '#1d0b3d', '#b48cff'], ['#5fe095', '#00301a', '#3ddc84'], ['#ff8a68', '#3b0d00', '#ff7a52'], ['#ffd94a', '#2e2300', '#ffd43b'], ['#4fdccb', '#002e29', '#2fd8c4']];
-const LOOK = /\n*<!-- something (\{.*\}) -->\s*$/, PIC = String.raw`!\[([^\]\n]*)\]\((pictures\/[\w.-]+|https:\/\/static\.klipy\.com\/[^\s)]+)\)`;
+const LOOK = /\n*<!-- something (\{.*\}) -->\s*$/, PIC = String.raw`!\[([^\]\n]*)\]\((pictures\/[\w.-]+|https:\/\/static\d*\.klipy\.com\/[^\s)]+)\)`;
 export const pictures = () => new RegExp(PIC, 'g');
 export const picture = (src, name = '') => `![${name.replace(/[\]\n]/g, ' ')}](${src})`;
 export const film = src => /\.(mp4|webm|mov)$/i.test(src);

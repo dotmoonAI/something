@@ -44,10 +44,3 @@ export function dress(wall) {
     ready.then(() => box.animate({ clipPath: [`circle(0 at ${x}px ${y}px)`, `circle(${Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y)) + 20}px at ${x}px ${y}px)`] }, { duration: 850, easing: 'cubic-bezier(.6, 0, .2, 1)' }).finished).then(() => { box.style.clipPath = ''; bye(); }, bye);
   };
 }
-/** Small ones to choose from. */
-export function samples(to, on, pick, own, say) {
-  const p = painter(256, 160), pens = []; for (const [i, [id]] of WALLS.entries()) { const b = document.createElement('button'); b.style.setProperty('--i', i); b.dataset.wall = id; if (SCENES[id]) { const c = document.createElement('canvas'); c.width = 256; c.height = 160; b.append(c); pens.push([c.getContext('2d'), SCENES[id]]); } else if (PHOTOS[id]) b.style.backgroundImage = `url(${PHOTOS[id]})`; else b.textContent = say('None'); b.onclick = () => pick(id, b); to.append(b); }
-  const mine = document.createElement('button'); mine.style.setProperty('--i', WALLS.length); mine.dataset.wall = 'own'; mine.textContent = say('Yours'); mine.onclick = () => own(mine); to.append(mine);
-  const show = id => { for (const b of to.children) b.classList.toggle('on', b.dataset.wall === id || b === mine && !WALLS.some(w => w[0] === id)); }; show(on);
-  const off = live(() => { for (const [c, s] of pens) { p.draw(s, now()); c.drawImage(p.el, 0, 0); } }); return { show, end() { off(); p.end(); } };
-}

@@ -6,9 +6,23 @@ Your notes look the way you want: as **pages**, as a **pile** of colorful papers
 
 Hold <kbd>Ctrl</kbd> to see everything you can do.
 
+## It remembers
+
+While you write, the words that probably come next are already there, in grey. <kbd>Tab</kbd> takes them. Type `~` where a word won't come to you, and it finds the word.
+
+What it knows about you is one short list, kept on your computer. Open **me** to read it, and take out what you don't like.
+
+## Pictures and GIFs
+
+<kbd>Ctrl</kbd> <kbd>G</kbd> finds a GIF. Put it in a line, stick it anywhere, or make it the wallpaper. Powered by KLIPY.
+
+## With your other apps
+
+Link the chain in the settings, and any app that speaks MCP can read your notes and write in them. It is off until you do.
+
 ## Your notes are yours
 
-They are plain files in `Documents/Something`. Every other app can open them.
+They are plain files in `Documents/Something`. Every other app can open them. To suggest something, the text around your cursor and your list go to our server, and so does a note you just wrote, to learn from it. The server answers and keeps none of it.
 
 ## Build it
 
@@ -17,3 +31,5 @@ cargo build --release
 ```
 
 `node tests/drive.mjs target/debug/something` uses the app the way a person would. Build it with `--features driven` first.
+
+Built with Llama.

@@ -10,7 +10,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 // Both are public by design.
 const URL: &str = "https://fylqlenmittrkeksbmyw.supabase.co";
-const KEY: &str = "sb_publishable_Y5QWrq6JsFb824tDzddhzQ_rqTtEWPU";
+pub const KEY: &str = "sb_publishable_Y5QWrq6JsFb824tDzddhzQ_rqTtEWPU";
 /// The one the sign-in may send you back to. Moonwalk and Pallow use it too, one at a time.
 const PORT: u16 = 53682;
 const FILE: &str = "account";
@@ -19,15 +19,16 @@ const FAILED: &str = "That didn’t work.";
 #[derive(Clone, Deserialize, Serialize)]
 struct Who { name: String, refresh: String }
 #[derive(Default)]
-pub struct Account { who: Mutex<Option<Who>>, turn: AtomicU64 }
+/// `pass` opens the server for about an hour. It is only ever in memory.
+pub struct Account { who: Mutex<Option<Who>>, pass: tokio::sync::Mutex<Option<(String, Instant)>>, turn: AtomicU64 }
 impl Account {
     pub fn open(data: &Path) -> Self { Account { who: Mutex::new(fs::read(data.join(FILE)).ok().and_then(|b| os::unseal(&b)).and_then(|b| serde_json::from_slice(&b).ok())), ..Default::default() } }
     /// What to call you, when you are signed in.
     pub fn name(&self) -> Option<String> { self.who.lock().unwrap().as_ref().map(|w| w.name.clone()) }
 }
 
-fn server() -> String { if cfg!(feature = "driven") { std::env::var("SOMETHING_SERVER").unwrap_or(URL.into()) } else { URL.into() } }
-fn http() -> Reply<reqwest::Client> { reqwest::Client::builder().connect_timeout(Duration::from_secs(8)).timeout(Duration::from_secs(30)).build().map_err(|_| OFFLINE.into()) }
+pub fn server() -> String { if cfg!(feature = "driven") { std::env::var("SOMETHING_SERVER").unwrap_or(URL.into()) } else { URL.into() } }
+pub fn http() -> Reply<reqwest::Client> { reqwest::Client::builder().connect_timeout(Duration::from_secs(8)).timeout(Duration::from_secs(30)).build().map_err(|_| OFFLINE.into()) }
 /// The status is 0 when there was no answer.
 async fn token(kind: &str, body: Value) -> Result<Value, u16> {
     let answer = http().map_err(|_| 0u16)?.post(format!("{}/auth/v1/token?grant_type={kind}", server())).header("apikey", KEY).json(&body).send().await.map_err(|_| 0u16)?;
@@ -58,15 +59,25 @@ fn gone(app: &AppHandle) -> Option<Who> {
     was
 }
 
-/// Whether the sign-in from last time still counts. Without internet it does.
-pub async fn check(app: AppHandle) {
+/// What opens the server. Only one at a time asks for a new one, because every old one works once.
+pub async fn pass(app: &AppHandle) -> Reply<String> {
     let state = app.state::<App>();
-    let Some(was) = state.account.who.lock().unwrap().clone() else { return };
+    let mut slot = state.account.pass.lock().await;
+    if let Some((pass, _)) = slot.as_ref().filter(|p| p.1 > Instant::now()) { return Ok(pass.clone()) }
+    let Some(was) = state.account.who.lock().unwrap().clone() else { return Err("Sign in first.".into()) };
     let said = token("refresh_token", json!({ "refresh_token": was.refresh })).await;
     // You may have signed out in the meantime.
-    if state.account.who.lock().unwrap().as_ref().is_none_or(|w| w.refresh != was.refresh) { return }
-    match said { Ok(said) => { read(&said).and_then(|who| keep(&state, who)); } Err(400 | 401 | 403) => { gone(&app); } Err(_) => {} }
+    if state.account.who.lock().unwrap().as_ref().is_none_or(|w| w.refresh != was.refresh) { return Err("Sign in first.".into()) }
+    match said {
+        Ok(said) => { read(&said).and_then(|who| keep(&state, who)).ok_or(FAILED)?; *slot = lasts(&said); slot.as_ref().map(|p| p.0.clone()).ok_or(FAILED.into()) }
+        Err(400 | 401 | 403) => { *slot = None; gone(app); Err("Sign in first.".into()) }
+        Err(_) => Err(OFFLINE.into()),
+    }
 }
+/// A minute before it ends it no longer counts.
+fn lasts(said: &Value) -> Option<(String, Instant)> { Some((said["access_token"].as_str()?.into(), Instant::now() + Duration::from_secs(said["expires_in"].as_u64().unwrap_or(3600).saturating_sub(60)))) }
+/// Whether the sign-in from last time still counts. Without internet it does.
+pub async fn check(app: AppHandle) { let _ = pass(&app).await; }
 
 #[tauri::command]
 pub async fn sign_in(app: AppHandle, provider: String) -> Reply<String> {
@@ -91,6 +102,7 @@ pub async fn sign_in(app: AppHandle, provider: String) -> Reply<String> {
     let state = app.state::<App>();
     if state.account.turn.load(SeqCst) != mine { return Err(String::new()) }
     read(&said).and_then(|who| keep(&state, who)).ok_or(FAILED)?;
+    *state.account.pass.lock().await = lasts(&said);
     if let Some(window) = app.get_webview_window("main") { let _ = window.unminimize(); let _ = window.set_focus(); }
     Ok(state.account.name().unwrap_or_default())
 }
@@ -100,6 +112,7 @@ pub fn sign_in_stop(state: State<App>) { state.account.turn.fetch_add(1, SeqCst)
 #[tauri::command]
 pub async fn sign_out(app: AppHandle) {
     let Some(was) = gone(&app) else { return };
+    *app.state::<App>().account.pass.lock().await = None;
     tauri::async_runtime::spawn(async move {
         let Ok(said) = token("refresh_token", json!({ "refresh_token": was.refresh })).await else { return };
         let (Ok(http), Some(access)) = (http(), said["access_token"].as_str()) else { return };
@@ -150,7 +163,7 @@ fn landing(worked: bool, portuguese: bool) -> String {
         (true, true) => ("Pronto, entrou.", "Volte para o Something. Pode fechar esta aba."),
         (true, false) => ("Não deu certo.", "Volte para o Something e tente de novo."),
     };
-    include_str!("landing.html").replace("{{font}}", &STANDARD.encode(include_bytes!("../ui/hanken-latin.woff2"))).replace("{{state}}", if worked { "in" } else { "out" })
+    include_str!("landing.html").replace("{{font}}", &STANDARD.encode(include_bytes!("../ui/hanken-latin.woff2"))).replace("{{ink}}", "url(#ink)").replace("{{state}}", if worked { "in" } else { "out" })
         .replace("{{lang}}", if portuguese { "pt-BR" } else { "en" }).replace("{{title}}", title).replace("{{text}}", text)
 }
 
