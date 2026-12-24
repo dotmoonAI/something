@@ -18,7 +18,7 @@ vec3 pix(vec2 u,float t){t=floor(t*8.)/8.;vec2 g=floor(u*vec2(208.,130.));u=(g+.
 void main(){vec2 u=gl_FragCoord.xy/res;vec3 c=a==1?hills(u,t):a==2?sea(u,t):pix(u,t);gl_FragColor=vec4(clamp(c,0.,1.),1.);}`;
 const SCENES = { hills: 1, sea: 2, sunset: 4 }, PHOTOS = { rain: 'walls/rain.jpg', mountains: 'walls/mountain.jpg' };
 export const WALLS = [['', 'nothing'], ['hills', 'morning hills'], ['sea', 'the sea'], ['sunset', 'a pixel sunset'], ['rain', 'a rainy window'], ['mountains', 'mountains']];
-export const kept = src => src.startsWith('pictures/') ? (/Windows|Android/.test(navigator.userAgent) ? 'http://kept.localhost/' : 'kept://localhost/') + src : src;
+export const kept = src => src.startsWith('pictures/') ? window.PHONE ? '/' + src : (/Windows|Android/.test(navigator.userAgent) ? 'http://kept.localhost/' : 'kept://localhost/') + src : src;
 
 /** One moving picture. */
 function painter(w, h) {

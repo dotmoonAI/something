@@ -2,6 +2,8 @@
 import { clamp } from './spring.js';
 import { Sheet } from './sheet.js';
 
+/** On a phone you read first. The keyboard only comes when you touch the words. */
+const touch = matchMedia('(hover: none)').matches, safe = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--top')) || 0;
 const fit = name => { const n = name.length; return n <= 13 ? 1 : Math.max(.46, (13 / n) ** .75); }, rnd = n => { const x = Math.sin(n * 127.1) * 43758.5453; return x - Math.floor(x); };
 export function table({ desk, world, hub }) {
   const sheets = new Map(), S = { mode: null, now: null, notes: [], sheets, go, open, layout, focus, wrote, drop, visible, sheet: note => sheets.get(note), begin, order, reveal, home };
@@ -9,12 +11,12 @@ export function table({ desk, world, hub }) {
   /** The newest day first. */
   function order() { return [...S.notes].sort((a, b) => b.look.made - a.look.made); }
   const form = {
-    pages(note) { const u = clamp(W / 1200, .62, 1.15), bs = 34 * u, m = clamp(W * .141, 26, 170), cw = Math.min(W - 2 * m, bs * 26.5); return { x: 0, y: 0, w: W, h: H, r: 0, rad: 0, px: Math.max(m, (W - cw) / 2), py: Math.max(76, 112 * u), ts: 108 * u * fit(note.title), gap: 24 * u, bs, cw, k: 0, o: 1, s: 1 }; },
+    pages(note) { const u = clamp(W / 1200, .62, 1.15), bs = 34 * u, m = clamp(W * .141, 26, 170), cw = Math.min(W - 2 * m, bs * 26.5); return { x: 0, y: 0, w: W, h: H, r: 0, rad: 0, px: Math.max(m, (W - cw) / 2), py: Math.max(76, 112 * u) + safe, ts: 108 * u * fit(note.title), gap: 24 * u, bs, cw, k: 0, o: 1, s: 1 }; },
     pile(note, i) {
       const v = clamp(W / 1200, .64, 1.12), w = Math.min(560 * v, W - 36), h = 400 * v, cols = Math.max(1, Math.round(W / (w * .72))), at = note.look.at ?? [cols < 2 ? .5 : (i % cols) / (cols - 1) + (rnd(i + 3) - .5) * .1, 26 + Math.floor(i / cols) * 300 + rnd(i * 2.3 + 1) * 60, (rnd(i * 5.1) - .5) * 14], on = note === S.now && S.held;
-      return { x: 18 + clamp(at[0], -.25, 1.25) * (W - w - 36), y: Math.max(8, at[1] * v), w, h, r: on ? 0 : at[2], rad: 34 * v, px: 44 * v, py: 42 * v, ts: 66 * v * fit(note.title), gap: 14 * v, bs: 26 * v, cw: w - 88 * v, k: 1, o: 1, s: 1 };
+      return { x: (W - w) / 2 + (clamp(at[0], -.25, 1.25) - .5) * Math.max(W - w - 36, 150), y: Math.max(8, at[1] * v) + safe, w, h, r: on ? 0 : at[2], rad: 34 * v, px: 44 * v, py: 42 * v, ts: 66 * v * fit(note.title), gap: 14 * v, bs: 26 * v, cw: w - 88 * v, k: 1, o: 1, s: 1 };
     },
-    days(note) { const g = form.pages(note), u = g.bs / 34; return { ...g, h: 420 * u, py: 134 * u, ts: 112 * u * fit(note.title), k: 1 }; },
+    days(note) { const g = form.pages(note), u = g.bs / 34; return { ...g, h: 420 * u, py: 134 * u + safe * .4, ts: 112 * u * fit(note.title), k: 1 }; },
   };
   /** How tall it has to be for everything in it. Nobody measures what nobody sees. */
   function tall(note, g, mode) {
@@ -55,14 +57,14 @@ export function table({ desk, world, hub }) {
     stack(); hub.moved(from !== mode);
   }
   /** Reading and writing in one of them. */
-  function open(note, mode = S.mode) { go(mode, note); if (note) focus(note); }
+  function open(note, mode = S.mode) { go(mode, note); if (note) focus(note, touch && !note.empty ? null : undefined); }
   function focus(note, spot) { S.now = note; const pile = S.mode === 'pile'; if (pile && !S.held) { note.touched = ++top; } S.held = true; stack(); if (S.mode !== 'pages') layout({ soft: true }); const s = sheets.get(note); if (!s) return; if (spot !== null) s.go(spot ?? note.spot ?? (note.empty ? { part: 0, a: 0, b: 0 } : undefined)); hub.moved(); }
   /** Lets go of a paper in the pile. */
   function drop() { if (S.mode === 'pages' || !S.held) return; S.held = false; document.activeElement?.blur?.(); stack(); layout({ soft: true }); }
   function wrote(s) { s.note.version++; const g = plan.get(s.note), was = g?.h; lay(); const n = plan.get(s.note); if (n && was !== n.h || S.mode === 'pages') layout(); }
   function begin(notes) { S.notes = notes; }
   /** On the pile you find the ones you moved where you left them. */
-  function home(note, at) { const v = clamp(W / 1200, .64, 1.12), g = form.pile(note, 0); note.look.at = [Math.round((at.x - 18) / Math.max(1, W - g.w - 36) * 1000) / 1000, Math.round(at.y / v), Math.round(at.r * 10) / 10]; }
+  function home(note, at) { const v = clamp(W / 1200, .64, 1.12), g = form.pile(note, 0); note.look.at = [Math.round(clamp((at.x - (W - g.w) / 2) / Math.max(W - g.w - 36, 150) + .5, -.25, 1.25) * 1000) / 1000, Math.round((at.y - safe) / v), Math.round(at.r * 10) / 10]; }
   let tick; desk.addEventListener('scroll', () => { tick ??= requestAnimationFrame(() => { tick = null; if (S.mode === 'pages' || !S.mode) return; for (const note of visible()) if (!sheets.has(note)) { const anchor = visible()[0], y = plan.get(anchor)?.y; const s = sheet(note); s.move.put(plan.get(note)); if (S.mode === 'days') { lay(); const by = (plan.get(anchor)?.y ?? y) - y; if (by) desk.scrollTop += by; } } layout(); }); }, { passive: true });
   addEventListener('resize', () => layout());
   return S;

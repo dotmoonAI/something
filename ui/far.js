@@ -5,9 +5,10 @@ import { COLORS } from './note.js';
 import { LOGO, svg } from './squiggle.js';
 import { say } from './say.js';
 
-const DRAWN = {
+export const DRAWN = {
   pages: ['M20 9H44Q51 9 51 16V48Q51 55 44 55H20Q13 55 13 48V16Q13 9 20 9Z'], pile: ['M12 23L35 10Q40 8 43 13L55 34Q57 39 52 42L30 55Q25 57 22 52L10 31Q8 26 12 23Z', 'M8 42Q5 47 9 51L17 57'], days: ['M14 9H50Q54 9 54 13V20Q54 24 50 24H14Q10 24 10 20V13Q10 9 14 9Z', 'M10 34H54', 'M10 45H54', 'M10 56H38'],
   me: [LOGO], chain: ['M31 20L37 14A11.500 11.500 0 0 1 53 30L47 36', 'M33 44L27 50A11.500 11.500 0 0 1 11 34L17 28', 'M26 38L38 26'], folder: ['M9 19Q9 13 15 13H24Q27 13 29 16L32 20H49Q55 20 55 26V45Q55 51 49 51H15Q9 51 9 45Z'], photo: ['M16 11H48Q54 11 54 17V47Q54 53 48 53H16Q10 53 10 47V17Q10 11 16 11Z', 'M11 46L24 32L35 43L41 37L53 47', 'M40 23h.01'], dotmoon: ['M53 38A23 23 0 1 1 26 11A19 19 0 0 0 53 38Z', 'M46 14h.01'], you: ['M32 10A11 11 0 1 1 31.900 10', 'M12 55C14 42 22 38 32 38C42 38 50 42 52 55'],
+  phone: ['M22 7H42Q48 7 48 13V51Q48 57 42 57H22Q16 57 16 51V13Q16 7 22 7Z', 'M29 48H35'], computer: ['M14 11H50Q56 11 56 17V37Q56 43 50 43H14Q8 43 8 37V17Q8 11 14 11Z', 'M22 54H42'], gif: ['M32 9A23 23 0 1 1 31.900 9', 'M24 26h.01', 'M40 26h.01', 'M21 38Q32 50 43 38'],
 };
 /** `page` lends what the page is made of, `parts` says what everything is called and does. */
 export function far({ box, page, parts, signs, low, hub, end }) {

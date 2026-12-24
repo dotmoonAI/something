@@ -17,6 +17,11 @@ pub struct Saved { pub file: String, #[serde(skip_serializing_if = "Option::is_n
 #[derive(Serialize)]
 pub struct News { pub notes: Vec<Note>, pub gone: Vec<String> }
 
+/// What became of a note that came from your phone.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Landed { New, Changed, Same, Beside, Older }
+
 type Mark = [u8; 32];
 fn mark(text: &str) -> Mark { Sha256::digest(text).into() }
 fn time(path: &Path) -> u64 { fs::metadata(path).and_then(|m| m.modified()).unwrap_or(SystemTime::now()).duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64) }
@@ -89,6 +94,42 @@ impl Notes {
         let (words, look) = split(&now);
         self.put(&note.file, &format!("{}\n{}\n{}", words.trim_end(), text.trim(), if look.is_empty() { String::new() } else { format!("\n{look}\n") }))
     }
+    /// One file as it is.
+    pub fn whole(&self, file: &str) -> Option<Note> { if !plain(file) { return None } Some(Note { text: self.read(file)?, time: time(&self.folder.join(file)), file: file.into() }) }
+    /// One that comes from your phone. The same note takes the place of the one that is here, but never of a newer one: then both stay, or with all of them at once it is left alone.
+    pub fn land(&self, name: &str, text: &str, when: u64, all: bool) -> io::Result<(String, Landed)> {
+        let _turn = self.seen.lock().unwrap();
+        let made = |text: &str| look(text)["made"].as_u64().filter(|m| *m > 0);
+        let new = made(text);
+        let was = new.and_then(|_| self.names().into_iter().find_map(|file| { let own = self.read(&file)?; (made(&own) == new).then_some((file, own)) }));
+        let name = name.trim_end_matches(".md");
+        let (file, how) = match &was {
+            None => (self.free(name, None), Landed::New),
+            Some((file, own)) if own == text => return Ok((file.clone(), Landed::Same)),
+            Some((file, _)) if time(&self.folder.join(file)) > when => {
+                if all { return Ok((file.clone(), Landed::Older)) }
+                (self.free(name, None), Landed::Beside)
+            }
+            Some((file, _)) => (self.free(name, Some(file)), Landed::Changed),
+        };
+        // Beside the other one it is a note of its own.
+        let text = if how == Landed::Beside { let own = new.unwrap_or(0); text.replacen(&format!("\"made\":{own}"), &format!("\"made\":{}", own + 1), 1) } else { text.into() };
+        self.put(&file, &text)?;
+        if when > 0 { let _ = fs::File::options().append(true).open(self.folder.join(&file)).and_then(|f| f.set_modified(UNIX_EPOCH + std::time::Duration::from_millis(when))); }
+        if let Some((old, _)) = was.filter(|(old, _)| how == Landed::Changed && !same(old, &file)) { let _ = fs::remove_file(self.folder.join(old)); }
+        Ok((file, how))
+    }
+    /// What is kept that this text shows.
+    pub fn shown(&self, text: &str) -> Vec<PathBuf> {
+        let mut all = vec![];
+        for part in text.split("pictures/").skip(1) {
+            let name: String = part.chars().take_while(|c| c.is_ascii_alphanumeric() || "._-".contains(*c)).collect();
+            let path = self.folder.join(PICTURES).join(&name);
+            if self.plain_picture(&name) && path.is_file() && !all.contains(&path) { all.push(path) }
+        }
+        all
+    }
+    pub fn plain_picture(&self, name: &str) -> bool { plain(name) && KINDS.iter().any(|k| name.rsplit('.').next().is_some_and(|e| e.eq_ignore_ascii_case(k.0))) }
     fn put(&self, file: &str, text: &str) -> io::Result<()> { fs::create_dir_all(&self.folder)?; let half = self.folder.join(format!(".{file}.half")); fs::write(&half, text)?; fs::rename(half, self.folder.join(file)) }
 
     pub fn throw(&self, file: &str) -> io::Result<()> {
@@ -122,11 +163,11 @@ impl Notes {
 }
 /// What it says, and the line that says how it looks.
 fn split(text: &str) -> (&str, &str) { match text.rfind("<!-- something {") { Some(at) if text.trim_end().ends_with("-->") => (text[..at].trim_end(), text[at..].trim_end()), _ => (text.trim_end(), "") } }
+fn look(text: &str) -> serde_json::Value { serde_json::from_str(split(text).1.trim_start_matches("<!-- something ").trim_end_matches("-->")).unwrap_or_default() }
 impl Note {
     pub fn words(&self) -> &str { split(&self.text).0 }
     pub fn title(&self) -> String {
-        let look = split(&self.text).1.trim_start_matches("<!-- something ").trim_end_matches("-->");
-        serde_json::from_str::<serde_json::Value>(look).ok().and_then(|l| l["title"].as_str().map(String::from)).unwrap_or_else(|| self.file.trim_end_matches(".md").into())
+        look(&self.text)["title"].as_str().map(String::from).unwrap_or_else(|| self.file.trim_end_matches(".md").into())
     }
 }
 pub struct Kept { pub kind: &'static str, pub bytes: Vec<u8>, pub part: Option<String> }
@@ -182,6 +223,20 @@ mod tests {
         assert_eq!((n.one("what?").unwrap().title().as_str(), n.one("What?").unwrap().words()), ("What?", "hm"));
         assert_eq!(fs::read_to_string(n.folder.join("Plain.md")).unwrap(), "x\n");
         assert_eq!(n.news(false).notes.len(), 3); assert!(n.one("nope").is_none());
+    }
+    #[test]
+    fn a_note_from_the_phone_never_eats_a_newer_one() {
+        let (_d, n) = some(); let text = |words: &str, made: u64| format!("{words}\n\n<!-- something {{\"made\":{made}}} -->\n");
+        let now = time(&n.folder) + 60_000; let land = |name: &str, words: &str, made, when, all| n.land(name, &text(words, made), when, all).unwrap();
+        assert_eq!(land("Trip.md", "one", 5, now, false), ("Trip.md".into(), Landed::New));
+        assert_eq!(land("Trip.md", "one", 5, now, false).1, Landed::Same);
+        assert_eq!(land("Trip.md", "two", 5, now + 10, false), ("Trip.md".into(), Landed::Changed));
+        assert_eq!(land("Trip.md", "old", 5, now, true), ("Trip.md".into(), Landed::Older));
+        assert_eq!(land("Trip.md", "old", 5, now, false), ("Trip 2.md".into(), Landed::Beside));
+        assert_eq!(land("Beach.md", "three", 5, now + 20, false), ("Beach.md".into(), Landed::Changed));
+        assert_eq!(land("../x.md", "four", 9, now, false).0, "x.md");
+        let mut all: Vec<_> = n.all().iter().map(|n| (n.file.clone(), n.words().to_owned())).collect(); all.sort();
+        assert_eq!(all, [("Beach.md", "three"), ("Trip 2.md", "old"), ("x.md", "four")].map(|(a, b)| (a.to_owned(), b.to_owned())));
     }
     #[test]
     fn hears_the_news() {

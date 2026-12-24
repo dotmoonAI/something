@@ -1,0 +1,1 @@
+-keepclassmembers class com.dotmoon.something.Page$Native { @android.webkit.JavascriptInterface <methods>; }

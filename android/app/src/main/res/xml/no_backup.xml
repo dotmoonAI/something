@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Nothing goes to a cloud. To a new phone your notes come along, the sign-in doesn't. -->
+<data-extraction-rules>
+    <cloud-backup><exclude domain="root" /><exclude domain="file" /></cloud-backup>
+    <device-transfer><exclude domain="root" /><include domain="file" path="notes" /></device-transfer>
+</data-extraction-rules>

@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod account;
+mod bring;
 mod chain;
 mod notes;
 mod os;
@@ -10,7 +11,7 @@ use base64::{prelude::BASE64_STANDARD, Engine};
 use notes::{News, Notes, Saved};
 use notify::{RecursiveMode, Watcher};
 use serde_json::{json, Value};
-use std::{fs, path::PathBuf, sync::{mpsc, Mutex}, time::{Duration, Instant}};
+use std::{fs, path::PathBuf, sync::{mpsc, Arc, Mutex}, time::{Duration, Instant}};
 use tauri::{http::Response, ipc::{InvokeBody, Request}, AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
 
 type Reply<T> = Result<T, String>;
@@ -19,9 +20,9 @@ pub fn words(e: std::io::Error) -> String {
     match e.kind() { NotFound => "It’s gone.", PermissionDenied => "I’m not allowed to do that here.", StorageFull => "There’s no room left on this disk.", Unsupported => "I can’t keep that kind of file.", _ => "That didn’t work." }.into()
 }
 
-pub struct App { data: PathBuf, settings: Mutex<Value>, notes: Notes, watcher: Mutex<Option<notify::RecommendedWatcher>>, portuguese: bool, next: Mutex<Option<PathBuf>>, account: account::Account, chain: chain::Chain, think: think::Think }
+pub struct App { data: PathBuf, settings: Mutex<Value>, notes: Arc<Notes>, bring: bring::Bring, watcher: Mutex<Option<notify::RecommendedWatcher>>, portuguese: bool, next: Mutex<Option<PathBuf>>, account: account::Account, chain: chain::Chain, think: think::Think }
 impl App {
-    fn bare(data: PathBuf, notes: PathBuf) -> Self { App { account: account::Account::open(&data), chain: Default::default(), think: think::Think::open(&data), data, notes: Notes::open(notes), settings: Mutex::new(json!({})), watcher: Mutex::default(), portuguese: false, next: Mutex::default() } }
+    fn bare(data: PathBuf, notes: PathBuf, tell: impl Fn(Value) + Send + Sync + 'static) -> Self { let notes = Arc::new(Notes::open(notes)); App { bring: bring::Bring::open(&data, notes.clone(), Box::new(tell)), account: account::Account::open(&data), chain: Default::default(), think: think::Think::open(&data), data, notes, settings: Mutex::new(json!({})), watcher: Mutex::default(), portuguese: false, next: Mutex::default() } }
 }
 
 #[tauri::command(async)]
@@ -139,13 +140,13 @@ fn main() {
                 if let Ok(reply) = reply { answer.respond(reply) }
             });
         })
-        .invoke_handler(tauri::generate_handler![start, set, news, save, throw, keep, folder, browse, newest, renew, reopen, shown, think::finish, think::learn, think::forget, think::gifs, chain::chain, account::sign_in, account::sign_in_stop, account::sign_out])
+        .invoke_handler(tauri::generate_handler![start, set, news, save, throw, keep, folder, browse, newest, renew, reopen, shown, think::finish, think::learn, think::forget, think::gifs, chain::chain, bring::bring, account::sign_in, account::sign_in_stop, account::sign_out])
         .setup(|app| {
             let data = app.path().app_data_dir()?;
             fs::create_dir_all(&data)?;
             let settings = fs::read(data.join("settings.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).filter(Value::is_object).unwrap_or_else(|| json!({}));
             let notes = dirs::document_dir().or_else(dirs::home_dir).unwrap_or_else(|| data.clone()).join("Something");
-            app.manage(App { settings: Mutex::new(settings), portuguese: os::portuguese(), ..App::bare(data, notes) });
+            app.manage(App { settings: Mutex::new(settings), portuguese: os::portuguese(), ..App::bare(data, notes, { let app = app.handle().clone(); move |what| { let _ = app.emit_to("main", "bring", what); } }) });
             let mut args = String::from("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-background-networking --autoplay-policy=no-user-gesture-required");
             if cfg!(feature = "driven") { args += " --remote-debugging-port=9222 --remote-allow-origins=*" }
             let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
@@ -165,6 +166,7 @@ fn main() {
             let late = app.handle().clone();
             std::thread::spawn(move || { std::thread::sleep(Duration::from_secs(4)); if late.get_webview_window("main").is_some_and(|w| !w.is_visible().unwrap_or(false)) { appear(&late) } });
             watch(app.handle());
+            { let app = app.handle().clone(); std::thread::spawn(move || app.state::<App>().bring.seek()); }
             if app.state::<App>().settings.lock().unwrap()["chain"] == true { let _ = chain::listen(app.handle()); }
             tauri::async_runtime::spawn(account::check(app.handle().clone()));
             #[cfg(all(feature = "driven", unix))]

@@ -163,7 +163,7 @@ fn landing(worked: bool, portuguese: bool) -> String {
         (true, true) => ("Pronto, entrou.", "Volte para o Something. Pode fechar esta aba."),
         (true, false) => ("Não deu certo.", "Volte para o Something e tente de novo."),
     };
-    include_str!("landing.html").replace("{{font}}", &STANDARD.encode(include_bytes!("../ui/hanken-latin.woff2"))).replace("{{ink}}", "url(#ink)").replace("{{state}}", if worked { "in" } else { "out" })
+    include_str!("../pages/landing.html").replace("{{font}}", &STANDARD.encode(include_bytes!("../ui/hanken-latin.woff2"))).replace("{{ink}}", "url(#ink)").replace("{{state}}", if worked { "in" } else { "out" })
         .replace("{{lang}}", if portuguese { "pt-BR" } else { "en" }).replace("{{title}}", title).replace("{{text}}", text)
 }
 
@@ -184,7 +184,7 @@ mod tests {
         assert_eq!((who.name.as_str(), who.refresh.as_str()), ("Neil", "r"));
         assert!(read(&json!({})).is_none());
         let folder = tempfile::tempdir().unwrap();
-        let app = App::bare(folder.path().into(), folder.path().join("notes"));
+        let app = App::bare(folder.path().into(), folder.path().join("notes"), |_| {});
         assert_eq!(app.account.name(), None);
         keep(&app, who).unwrap();
         assert_eq!(Account::open(folder.path()).name().as_deref(), Some("Neil"));

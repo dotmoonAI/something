@@ -4,6 +4,7 @@ import { film, picture, pictures } from './note.js';
 import { kept } from './wall.js';
 import { day, say } from './say.js';
 import { svg } from './squiggle.js';
+import { brand } from './brands.js';
 
 const make = (kind, name, to) => { const e = document.createElement(kind); e.className = name; to?.append(e); return e; };
 export function media(src, name = '') {
@@ -17,7 +18,7 @@ export class Sheet {
     this.note = note; this.hub = hub; this.was = {}; const el = this.el = make('section', 'sheet'); el.sheet = this;
     this.day = make('div', 'day', el); this.in = make('div', '', el); this.in.style.position = 'absolute'; this.name = make('div', 'name', this.in); this.body = make('div', 'body', this.in);
     this.ink = svg('svg', { class: 'ink', viewBox: '0 0 100 100' }, this.in); this.cur = svg('svg', { class: 'cur' }, el); this.line = svg('path', {}, this.cur); this.at = { x: 0, y: 0, h: 0 }; this.wave = 0;
-    for (const e of [this.name, this.body]) { e.contentEditable = 'plaintext-only'; if (e.contentEditable !== 'plaintext-only') e.contentEditable = 'true'; e.spellcheck = false; e.addEventListener('beforeinput', ev => this.before(ev)); e.addEventListener('input', ev => this.input(ev)); e.addEventListener('paste', ev => this.paste(ev)); e.addEventListener('keydown', ev => this.key(ev)); }
+    for (const e of [this.name, this.body]) { e.contentEditable = 'plaintext-only'; if (e.contentEditable !== 'plaintext-only') e.contentEditable = 'true'; e.spellcheck = false; e.addEventListener('beforeinput', ev => this.before(ev)); e.addEventListener('input', ev => this.input(ev)); e.addEventListener('paste', ev => this.paste(ev)); e.addEventListener('compositionstart', () => { this.typing = true; }); e.addEventListener('compositionend', () => { this.typing = false; setTimeout(() => this.mark()); }); e.addEventListener('keydown', ev => this.key(ev)); }
     this.name.dataset.say = say('Name'); this.body.dataset.say = say('Write something.');
     this.move = new Body({ x: 0, y: 0, w: 100, h: 100, r: 0, rad: 0, px: 0, py: 0, ts: 40, gap: 0, bs: 20, cw: 100, k: 0, o: 1, s: 1 }, at => this.apply(at)); this.where = new Body({ x: 0, y: 0, h: 0 }, at => { this.at = at; this.draw(); }); this.show();
   }
@@ -34,7 +35,9 @@ export class Sheet {
     const lines = note.look.ink ?? []; while (this.ink.childNodes.length > lines.length) this.ink.lastChild.remove(); lines.forEach((l, i) => { const p = this.ink.childNodes[i] ?? svg('path', {}, this.ink); p.setAttribute('d', l); });
   }
   place(one, e = this.stuck.get(one)) { e.style.cssText = `left:${one.x * 100}%;top:${one.y}em;width:${one.w}em;transform:translate(-50%,-50%) rotate(${one.r ?? 0}deg)`; }
-  tone() { const dark = this.move.at.k < .5; this.el.style.setProperty('--fg', dark ? '#fff' : this.inks[1]); this.c = this.inks[dark ? 0 : 1]; this.el.style.setProperty('--c', this.c); this.line.setAttribute('stroke', this.c); this.ink.setAttribute('stroke', this.c); }
+  tone() { const dark = this.move.at.k < .5; this.el.style.setProperty('--fg', dark ? '#fff' : this.inks[1]); this.c = this.inks[dark ? 0 : 1]; this.el.style.setProperty('--c', this.c); this.line.setAttribute('stroke', this.c); this.ink.setAttribute('stroke', this.c); this.mark(); }
+  /** Companies get their colors. */
+  mark() { const dark = this.move.at.k < .5, busy = this.typing, was = this.part && !busy && this.spot(), many = was && this.part.childNodes.length; for (const part of ['name', 'body']) (this.marks ??= {})[part] = brand(this[part], dark, this.marks[part], busy); this.el.classList.toggle('paper', !dark); if (was && this.part.childNodes.length !== many) this.go(was); }
   /** Where and how big it is right now. Only what changed is touched. */
   apply(at) {
     const { el, was } = this, set = (key, value, go) => { if (was[key] !== value) { was[key] = value; go(value); } }, px = n => Math.round(n * 100) / 100 + 'px';
@@ -65,11 +68,13 @@ export class Sheet {
   before(e) {
     const { inputType: kind } = e; if (kind.startsWith('history')) { e.preventDefault(); return; } if (this.hub.drawing) return e.preventDefault();
     if (kind === 'insertParagraph' || kind === 'insertLineBreak') { e.preventDefault(); if (this.part === this.name) this.go({ part: 1, a: 0, b: 0 }); else this.insert('\n'); return; }
-    if (kind.startsWith('format')) return e.preventDefault(); this.hub.remember(this.note, /^(insertText|insertComposition|delete)/.test(kind) ? kind.slice(0, 6) + (/\s/.test(e.data ?? '') ? ' ' : '') : '');
+    if (kind.startsWith('format')) return e.preventDefault();
+    // Behind a logo stands the letter you mean.
+    if (kind === 'deleteContentBackward') { const s = getSelection(), n = s.focusNode, l = s.isCollapsed && (n.nodeType === 3 ? s.focusOffset ? null : n.previousSibling : n.childNodes[s.focusOffset - 1]), t = l?.dataset?.logo && l.previousSibling; if (t?.nodeType === 3 && t.length) { e.preventDefault(); l.remove(); s.collapse(t, t.length); document.execCommand('delete'); return; } } this.hub.remember(this.note, /^(insertText|insertComposition|delete)/.test(kind) ? kind.slice(0, 6) + (/\s/.test(e.data ?? '') ? ' ' : '') : '');
   }
   input(e) {
     if (this.part === this.name && /\n/.test(this.name.textContent)) this.name.textContent = this.name.textContent.replace(/\n/g, ' '); if (this.name.firstChild?.nodeName === 'BR') this.name.replaceChildren();
-    this.tidy(); this.note.title = this.name.textContent; this.note.text = this.read(); this.stir(); this.hub.wrote(this, e);
+    this.tidy(); this.note.title = this.name.textContent; this.note.text = this.read(); this.mark(); this.stir(); this.hub.wrote(this, e);
   }
   /** Text or a picture, where the cursor is. */
   insert(what) {
@@ -82,7 +87,10 @@ export class Sheet {
     const text = e.clipboardData.getData('text/plain').replace(/\r\n?/g, '\n'); if (!text) return; if (this.part === this.name) { this.hub.remember(this.note, ''); const s = this.spot(), t = this.name.textContent, more = text.replace(/\s+/g, ' '); this.name.textContent = t.slice(0, s.a) + more + t.slice(s.b); this.go({ part: 0, a: s.a + more.length, b: s.a + more.length }); this.input(); } else this.insert(text);
   }
   key(e) {
-    if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return; if (e.key === 'Tab') { e.preventDefault(); if (!e.shiftKey) this.hub.tab(this); return; } const s = this.spot(), one = s && s.a === s.b; if (!one || e.shiftKey) return; const inName = !s.part;
+    if (e.isComposing) return;
+    // A logo is no letter: the arrows walk past it.
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { const sel = getSelection(), n = sel.focusNode, right = e.key === 'ArrowRight', l = n?.nodeType === 3 && sel.focusOffset === (right ? n.length : 0) && (right ? n.nextSibling : n.previousSibling), t = l?.dataset?.logo && (right ? l.nextSibling : l.previousSibling); if (t?.nodeType === 3) sel.setBaseAndExtent(...(e.shiftKey ? [sel.anchorNode, sel.anchorOffset] : [t, right ? 0 : t.length]), t, right ? 0 : t.length); }
+    if (e.ctrlKey || e.metaKey || e.altKey) return; if (e.key === 'Tab') { e.preventDefault(); if (!e.shiftKey) this.hub.tab(this); return; } const s = this.spot(), one = s && s.a === s.b; if (!one || e.shiftKey) return; const inName = !s.part;
     if (inName && (e.key === 'ArrowDown' || e.key === 'ArrowRight' && s.a >= this.name.textContent.length)) { e.preventDefault(); this.go({ part: 1, a: 0, b: 0 }); }
     else if (!inName && (s.a === 0 && ['ArrowLeft', 'Backspace'].includes(e.key) || e.key === 'ArrowUp' && this.rect(this.body).y < this.body.getBoundingClientRect().top + this.move.at.bs * 1.5)) { e.preventDefault(); this.go({ part: 0, a: 1e9, b: 1e9 }); }
   }
@@ -111,5 +119,5 @@ export class Sheet {
     this.line.setAttribute('d', d); this.line.setAttribute('stroke-width', w); this.cur.classList.toggle('mark', kind === 'marker');
   }
   get on() { return this.el.classList.contains('on'); }
-  end() { this.move.end(); this.where.end(); this.wave = 0; clearTimeout(this.rest); this.el.remove(); }
+  end() { for (const list of Object.values(this.marks ?? {})) for (const [p, r] of list) p.delete(r); this.move.end(); this.where.end(); this.wave = 0; clearTimeout(this.rest); this.el.remove(); }
 }
