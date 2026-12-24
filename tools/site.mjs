@@ -1,8 +1,9 @@
-// Puts the app itself next to the site, so the page can show the real one.
-import { cpSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-const at = new URL('../', import.meta.url), to = new URL('site/app/', at);
-rmSync(to, { recursive: true, force: true }); mkdirSync(to, { recursive: true }); cpSync(new URL('ui/', at), to, { recursive: true });
-// Vercel leaves .html out of addresses, and an index would lose its folder.
-renameSync(new URL('index.html', to), new URL('page.html', to));
-const page = new URL('page.html', to), html = readFileSync(page, 'utf8'); if (!html.includes('<div id="wall">')) throw new Error('The page of the app looks different now.');
-writeFileSync(page, html.replace('<title>', '<meta name="robots" content="noindex"><title>').replace('<div id="wall">', '<script>if (parent === window) location.replace("/something"); else window.__TAURI__ = parent.computer({});</script><style>header { display: none !important; }</style>\n<div id="wall">'));
+// Gives the site what it borrows from the app: letters, springs, colors, walls, and the few logos it shows.
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+const at = new URL('../', import.meta.url), ui = new URL('ui/', at), to = new URL('site/app/', at), read = f => readFileSync(new URL(f, ui), 'utf8');
+rmSync(to, { recursive: true, force: true }); mkdirSync(to, { recursive: true });
+for (const f of ['hanken-latin.woff2', 'hanken-latin-ext.woff2', 'spring.js', 'walls/rain.jpg', 'walls/mountain.jpg']) cpSync(new URL(f, ui), new URL(f.split('/').pop(), to));
+const lines = (read('ours.txt') + '\n' + read('logos.txt')).split('\n').map(l => l.split('\t')), names = {};
+for (const name of ['DotMoon', "McDonald's", 'Spotify']) { const one = lines.find(l => l[0] === name); if (!one?.[3]) throw new Error('No logo for ' + name); names[name] = { colors: one[2], art: one[3] }; }
+const colors = read('note.js').match(/COLORS = (\[\[.+?\]\]);/)?.[1]; if (!colors) throw new Error('The colors moved.');
+writeFileSync(new URL('own.js', to), `export const COLORS = ${colors};\nexport const NAMES = ${JSON.stringify(names)};\n`);

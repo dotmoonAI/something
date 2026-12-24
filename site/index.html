@@ -1,29 +1,31 @@
 <!DOCTYPE html>
-<html lang="en" class="wait">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Something. Notes that remember you.</title>
-<meta name="description" content="A notes app that remembers you, and only speaks up in grey. By DotMoon.">
+<meta name="description" content="A notes app that remembers you, and finishes your sentences. By DotMoon.">
 <meta property="og:title" content="Something"><meta property="og:description" content="Notes that remember you."><meta property="og:type" content="website"><meta property="og:url" content="https://dotmoon.vercel.app/something"><meta property="og:image" content="https://dotmoon.vercel.app/something/card.png"><meta name="twitter:card" content="summary_large_image"><link rel="canonical" href="https://dotmoon.vercel.app/something">
 <meta name="theme-color" content="#ffffff">
 <link rel="icon" href="/something/icon.svg" type="image/svg+xml">
 <link rel="preload" href="/something/app/hanken-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="modulepreload" href="/something/line.js"><link rel="modulepreload" href="/something/stand.js"><link rel="modulepreload" href="/something/app/spring.js">
+<link rel="modulepreload" href="/something/app/spring.js"><link rel="modulepreload" href="/something/app/own.js">
 <link rel="stylesheet" href="/something/site.css">
+<script>document.documentElement.classList.add('js')</script>
 </head>
 <body>
-<header><a href="https://dotmoon.vercel.app/" translate="no">DotMoon</a><a href="https://github.com/dotmoonAI/something" translate="no">GitHub</a></header>
+<header><a href="https://dotmoon.vercel.app/" translate="no">DotMoon</a><a href="https://github.com/dotmoonAI" translate="no">GitHub</a></header>
 <main>
-  <section id="top"><h1 translate="no" aria-label="Something"><span aria-hidden="true"><b>So</b></span><i id="me"></i><span aria-hidden="true"><b>thing</b></span></h1><p class="lead" data-t="Notes that remember you.">Notes that remember you.</p></section>
-  <section id="say"><div class="big" id="like"></div><p class="under" data-t="Go on. This page will remember it.">Go on. This page will remember it.</p></section>
-  <section id="draw"><h2 data-t="Now draw something.">Now draw something.</h2><div id="paper"><svg id="mine" aria-hidden="true"></svg></div><p class="under"><button id="again" data-t="Again">Again</button></p></section>
-  <section id="app"><h2 id="ways"><button data-way="pile" class="on" data-t="Pile">Pile</button> <button data-way="pages" data-t="Pages">Pages</button> <button data-way="days" data-t="Days">Days</button></h2><div id="window"><div id="cover"></div></div><p class="under" data-t="This is the real app. Move the papers, write on them.">This is the real app. Move the papers, write on them.</p></section>
-  <section id="back"><div class="big" id="you"></div><svg id="yours" aria-hidden="true"></svg><p class="under" id="kept"></p></section>
-  <section id="end"><i id="logo"></i><h2 data-t="Coming soon.">Coming soon.</h2><p class="under" data-t="For Windows and Android.">For Windows and Android.</p>
-    <footer><p data-t="Your notes are plain files on your computer. To finish a sentence, the app sends that note and the few things it knows about you. We don’t keep them.">Your notes are plain files on your computer. To finish a sentence, the app sends that note and the few things it knows about you. We don’t keep them.</p><nav><span translate="no">© 2026 DotMoon</span><a href="https://dotmoon.vercel.app/terms" data-t="Terms">Terms</a><span translate="no">Built with Llama</span></nav></footer></section>
+  <section class="mid" id="top"><div class="say"><h1 translate="no" aria-label="Something"><span aria-hidden="true">So</span><svg class="me" viewBox="6.500 5.500 175 83" aria-hidden="true"><path pathLength="1" d="M14 81C19 60 26 35 39 35C52 35 42 81 54 81C66 81 68 35 81 35C94 35 81 81 98 81C122 81 158 60 158 34C158 20 149 13 139 13C122 13 113 35 113 55C113 71 124 81 139 81C155 81 166 73 174 59"/></svg><span aria-hidden="true">thing</span></h1><p data-t="Notes that remember you.">Notes that remember you.</p></div></section>
+  <section class="left"><div class="say"><h2 data-t="It finishes your sentences.">It finishes your sentences.</h2><p data-t="You wrote once that Leo has the projector. It remembers, and waits in grey until you press Tab.">You wrote once that Leo has the projector. It remembers, and waits in grey until you press Tab.</p></div></section>
+  <section class="right"><div class="say"><h2 data-t="Names wear their colors.">Names wear their colors.</h2><p data-t="More than 5,000 companies. You just write.">More than 5,000 companies. You just write.</p></div></section>
+  <section class="high"><div class="say"><h2 data-t="Make a mess.">Make a mess.</h2><p data-t="Your notes are paper. Grab one and throw it.">Your notes are paper. Grab one and throw it.</p></div></section>
+  <section class="high"><div class="say"><h2 data-t="Or go back a few days.">Or go back a few days.</h2><p data-t="Everything you wrote, in the order you lived it.">Everything you wrote, in the order you lived it.</p></div></section>
+  <section class="high"><div class="say"><h2 data-t="Hand it to your phone.">Hand it to your phone.</h2><p data-t="Straight from one to the other, over your Wi-Fi or a cable.">Straight from one to the other, over your Wi-Fi or a cable.</p></div></section>
+  <section class="high" id="end"><div class="say"><h2 data-t="Coming soon.">Coming soon.</h2><p data-t="Free, for Windows and Android.">Free, for Windows and Android.</p></div></section>
 </main>
-<svg id="line" aria-hidden="true"><path/></svg>
+<div id="stage" aria-hidden="true"></div>
+<footer><p data-t="Your notes are plain files on your computer. To finish a sentence, the app sends that note and the few things it knows about you. We don’t keep them.">Your notes are plain files on your computer. To finish a sentence, the app sends that note and the few things it knows about you. We don’t keep them.</p><nav><span translate="no">© 2026 DotMoon</span><a href="https://dotmoon.vercel.app/terms" data-t="Terms">Terms</a><span translate="no">Built with Llama</span></nav></footer>
 <script type="module" src="/something/site.js"></script>
 </body>
 </html>
