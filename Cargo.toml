@@ -1,6 +1,6 @@
 [package]
 name = "something"
-version = "0.1.1"
+version = "0.1.2"
 description = "Notes that remember you."
 authors = ["DotMoon"]
 edition = "2021"
