@@ -47,7 +47,7 @@ export function table({ desk, world, hub }) {
   /** To another way of looking, or to another note. The paper itself flies there. */
   function go(mode, note = S.now) {
     const from = S.mode, old = S.now; if (from === mode && old === note && sheets.has(note)) return; if (from === 'pages' && old) old.scroll = desk.scrollTop; const list = order(), was = desk.scrollTop, mid = list.indexOf(note);
-    S.mode = mode; S.now = note; S.held = mode === 'pages' || S.held && old === note; for (const m of ['pages', 'pile', 'days']) document.body.classList.toggle(m, m === mode);
+    S.mode = mode; S.now = note; S.held = mode === 'pages' || S.held && old === note; W = desk.clientWidth || W; H = desk.clientHeight || H; for (const m of ['pages', 'pile', 'days']) document.body.classList.toggle(m, m === mode);
     lay(); const before = new Set(sheets.keys()), near = visible(); if (note) sheet(note); lay(); let to = note ? reveal(note, mode) : 0; const show = new Set([...near, ...visible()]); world.style.height = Math.max(parseFloat(world.style.height), to + H) + 'px'; desk.scrollTop = to; to = desk.scrollTop; for (const n of visible()) show.add(n); if (note) show.add(note); for (const n of show) sheet(n); if (mode === 'days') { lay(); to = desk.scrollTop = reveal(note, mode); for (const n of visible()) { show.add(n); sheet(n); } }
     for (const n of before) { const s = sheets.get(n); s.leaving = false; s.move.put({ y: s.move.at.y + to - was }); }
     for (const n of show) {

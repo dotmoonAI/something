@@ -10,6 +10,7 @@ import { far } from './far.js';
 import { hand, pull } from './hand.js';
 import { brands } from './brands.js';
 import { bringer } from './bring.js';
+import { freshener } from './fresh.js';
 
 const { invoke } = window.__TAURI__.core, { listen } = window.__TAURI__.event, $ = id => document.getElementById(id), root = document.documentElement, make = (kind, name, text) => { const e = document.createElement(kind); if (name) e.className = name; if (text != null) e.textContent = text; return e; };
 const deskEl = $('desk'), over = $('over'), does = $('does'), toastEl = $('toast'), touch = matchMedia('(hover: none)').matches; document.body.classList.toggle('touch', touch);
@@ -180,7 +181,7 @@ function options() {
       dotmoon: { says: () => say('More from DotMoon'), does: () => invoke('browse', { link: 'https://dotmoon.vercel.app/discover' }).catch(oops) },
       you: { says: () => start.account ?? '', sure: () => say('Sign out?'), does: async () => { await settle(); await invoke('sign_out'); } },
     } });
-  invoke('newest').then(v => { if (!v) return; more.replaceChildren(' · ', word('Get the new one', () => renew(far => more.replaceChildren(' · ', far)))); }, () => {});
+  invoke('newest').then(v => { if (!v) return; more.replaceChildren(' · ', word('Get the new one', () => { shut(); newer.go(); })); }, () => {});
 }
 /** Everything it knows about you, and pressing one makes it forget. */
 function me() {
@@ -207,8 +208,8 @@ function door() {
   const ask = () => p.replaceChildren(sentence('Come in with {google} or {github}.', k => word(k === 'google' ? 'Google' : 'GitHub', async () => { p.replaceChildren(sentence('Your browser is open. {stop}', () => word('Never mind', () => { invoke('sign_in_stop'); ask(); }))); try { const name = await invoke('sign_in', { provider: k }); start.account = name; shut(true); home(); } catch (e) { if (String(e)) oops(e); ask(); } }))); ask();
 }
 
-/** Fetches the new version, and opens it right where this one is. */
-async function renew(show) { try { await settle(); const stop = await listen('far', e => show(Math.round(e.payload * 100) + '%')); show('0%'); await invoke('renew'); stop(); await invoke('reopen'); } catch (e) { oops(e); } }
+/** The button for a new version. */
+const newer = freshener({ invoke, listen, settle, oops, phone: !!window.PHONE, colors: () => D.now?.color ?? COLORS[2] }), check = () => invoke('newest').then(v => { if (v) newer.show(); }, () => {});
 /** Your phone, or your computer. */
 const mate = bringer({ invoke, listen, tell, oops, show, shut, word, sentence, enter, make, settle, find: file => D.notes.find(n => n.file === file), visit: n => visit(n), now: { note: () => D.now, sheet: () => D.now && D.sheet(D.now), end: f => layer.end.push(f) } });
 // ---- with a finger
@@ -231,11 +232,13 @@ listen('chain', ({ payload: { do: what, name } }) => { const go = () => { const 
 listen('account', () => { start.account = null; shut(true); door(); });
 for (const b of document.querySelectorAll('[data-win]')) b.onclick = async () => { if (b.dataset.win === 'close') await Promise.race([settle(), pause(1500)]); invoke(`plugin:window|${b.dataset.win}`); };
 // Whatever goes wrong in here, the window opens and says so.
+let leave;
 try {
 start = await invoke('start'); settings = start.settings; speak(start.portuguese); help(); await Promise.all([200, 500, 650, 900].map(w => document.fonts.load(`${w} 40px Hanken`)));
 D.begin(start.notes.map(n => { const note = new Note(n); note.base = note.text; return note; })); D.order().reverse().forEach((n, i) => { n.look.color ??= i % COLORS.length; }); apply(); if (start.account) home(); else door();
+if (start.updated) leave = newer.arrive(settings.fresh);
 } catch (e) { console.error(e); oops(e); }
-setTimeout(() => invoke('shown'));
+setTimeout(() => invoke('shown').then(() => leave?.()));
 brands().then(() => { for (const s of D.sheets.values()) s.mark(); }, () => {});
-setTimeout(() => invoke('newest').then(v => { if (v && start.account && !layer) tell('There’s a new Something.', 'Get it', () => renew(far => { tell(far); clearTimeout(quiet); })); }, () => {}), 5000);
-window.app = { D, hub, settle, T };
+setTimeout(check, 4000); setInterval(check, 3 * 3600e3);
+window.app = { D, hub, settle, T, check };
