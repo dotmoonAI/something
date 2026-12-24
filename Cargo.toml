@@ -1,0 +1,46 @@
+[package]
+name = "something"
+version = "0.1.0"
+description = "Notes that remember you."
+authors = ["DotMoon"]
+edition = "2021"
+publish = false
+
+[features]
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]
+# Lets the tests look inside. Never in the app we ship.
+driven = []
+
+[build-dependencies]
+tauri-build = "2"
+
+[dependencies]
+base64 = "0.22"
+dirs = "7"
+getrandom = "0.3"
+notify = "8"
+percent-encoding = "2"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "http2"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tauri = "2"
+tauri-plugin-single-instance = "2"
+trash = "5"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Globalization", "Win32_Security", "Win32_Security_Cryptography", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true
+
+[profile.dev]
+debug = 0

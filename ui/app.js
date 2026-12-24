@@ -1,0 +1,171 @@
+import { clamp, each, pause, still, tween } from './spring.js';
+import { COLORS, Note } from './note.js';
+import { table } from './desk.js';
+import { LOGO, sign, svg } from './squiggle.js';
+import { WALLS, dress, samples } from './wall.js';
+import { say, sentence, speak } from './say.js';
+
+const { invoke } = window.__TAURI__.core, { listen } = window.__TAURI__.event, $ = id => document.getElementById(id), root = document.documentElement, make = (kind, name, text) => { const e = document.createElement(kind); if (name) e.className = name; if (text != null) e.textContent = text; return e; };
+const deskEl = $('desk'), over = $('over'), does = $('does'), toastEl = $('toast'), touch = matchMedia('(hover: none)').matches; document.body.classList.toggle('touch', touch);
+let start, settings = {}, layer = null;
+const set = (name, value) => { settings[name] = value; invoke('set', { name, value }); };
+
+// ---- telling
+let quiet; export function tell(text, action, does) { clearTimeout(quiet); toastEl.replaceChildren(say(text)); if (action) { const b = make('button', '', say(action)); b.onclick = () => { toastEl.classList.remove('on'); does(); }; toastEl.append(b); } toastEl.classList.add('on'); quiet = setTimeout(() => toastEl.classList.remove('on'), action ? 7000 : 2800); }
+const oops = e => tell(String(e?.message ?? e) || 'That didn’t work.');
+
+// ---- keeping: every note is written down half a second after you stop
+const hub = {
+  drawing: false,
+  cursor() { const c = settings.cursor ?? 'fit'; return c === 'fit' ? { pages: 'line', pile: 'marker', days: 'dot' }[D.mode] ?? 'line' : c; },
+  wrote(sheet) { D.wrote(sheet); later(sheet.note); see(); side(); },
+  moved(changed) { side(); wear(); if (changed) does.classList.remove('on'); },
+  /** What it looked like before this, so that Ctrl Z knows. A word is one step. */
+  remember(note, kind) { const now = Date.now(), last = note.last; note.last = { kind, now }; if (kind && last?.kind === kind && now - last.now < 900) return; (note.past ??= []).push(shot(note)); if (note.past.length > 300) note.past.shift(); note.future = []; },
+  async bring(files, { sheet, x, y, wall } = {}) { for (const file of files) try { const src = await keep(file), note = sheet?.note ?? D.now; if (wall || !sheet) paper(src, x == null ? undefined : [x, y]); else if (x != null) stick(sheet, src, file.name, x, y); else put(sheet, src, file.name); } catch (e) { oops(e); } },
+};
+const D = table({ desk: deskEl, world: $('world'), hub });
+const shot = note => ({ title: note.title, text: note.text, look: JSON.stringify(note.look), spot: D.sheet(note)?.spot() });
+const saving = new Map();
+function later(note) { clearTimeout(note.timer); note.dirty = true; note.timer = setTimeout(() => store(note), 500); }
+function store(note) {
+  clearTimeout(note.timer); const go = (saving.get(note) ?? Promise.resolve()).then(async () => {
+    if (!note.dirty || note.thrown || note.empty && !note.file) return; note.dirty = false; const raw = note.raw, { file, theirs } = await invoke('save', { file: note.file, name: note.name, text: raw });
+    if (theirs != null) { const other = new Note({ file: note.file, text: theirs }), old = note.base ?? ''; hub.remember(note, ''); // Both of you wrote. Nothing of either is lost.
+      if (other.text.startsWith(old) && old) note.text += other.text.slice(old.length); else if (other.text !== note.text) { note.text += `\n\n${other.text}`; tell('Somebody else wrote here too. Theirs is at the end.'); } note.base = other.text; D.sheet(note)?.show(); D.layout(); note.dirty = true; setTimeout(() => store(note)); }
+    else { note.file = file; note.base = note.text; }
+  }).catch(e => { note.dirty = true; oops(e); }); saving.set(note, go); return go;
+}
+export const settle = () => Promise.all(D.notes.filter(n => n.dirty).map(store));
+async function keep(file) { const kind = (file.name?.match(/\.(\w{2,4})$/)?.[1] ?? file.type.split('/')[1] ?? '').replace('quicktime', 'mov'), bytes = new Uint8Array(await file.arrayBuffer()); return invoke('keep', bytes, { headers: { kind } }); }
+
+function turn(note, from, to) { const s = note[from]?.pop(); if (!s) return; (note[to] ??= []).push(shot(note)); note.last = null; Object.assign(note, { title: s.title, text: s.text, look: JSON.parse(s.look) }); const sheet = D.sheet(note); note.version++; sheet?.show(); D.layout(); if (s.spot && sheet) sheet.go(s.spot); later(note); side(); wear(); }
+
+// ---- notes
+function fresh() { if (D.now?.empty && !D.now.file) return D.open(D.now); const used = D.notes.length ? D.order()[0].look.color ?? 0 : -1, note = new Note(); note.look.color = (used + 1) % COLORS.length; D.notes.push(note); D.open(note); }
+/** A note you left empty was never one. */
+function sweep(but) { for (const note of [...D.notes]) if (note !== but && note.empty) { D.notes.splice(D.notes.indexOf(note), 1); if (note.file) { note.thrown = true; invoke('throw', { file: note.file }).catch(() => {}); } } }
+function visit(note, mode) { sweep(note); if (mode && mode !== D.mode || note !== D.now) D.open(note, mode ?? D.mode); else D.focus(note); if (D.mode === 'days') deskEl.scrollTo({ top: D.reveal(note), behavior: still.matches ? 'auto' : 'smooth' }); }
+function way(mode) { if (mode === D.mode) return; let note = D.now; if (D.mode === 'days' && !D.held) { const mid = deskEl.scrollTop + innerHeight / 2; note = D.visible().find(n => { const s = D.sheet(n)?.move.at; return s && s.y <= mid && s.y + s.h > mid; }) ?? note; } if (note) note.spot = D.sheet(note)?.spot() ?? note.spot; if (mode === 'pages') D.open(note, mode); else { D.go(mode, note); if (D.held === false) document.activeElement?.blur?.(); } }
+async function bin(note = D.now) { if (!note) return; await store(note); const list = D.order(), i = list.indexOf(note), next = list[i + 1] ?? list[i - 1]; note.thrown = true; D.notes.splice(D.notes.indexOf(note), 1); if (note.file) await invoke('throw', { file: note.file }).catch(oops); if (note === D.now) { D.held = false; if (D.mode === 'pages') next ? D.open(next) : fresh(); else { D.now = next ?? null; D.layout({ soft: true }); } } else D.layout({ soft: true }); D.sheets.get(note)?.end(); D.sheets.delete(note); side(); tell('Thrown away.', 'Bring it back', () => { note.thrown = false; note.file = null; note.dirty = true; D.notes.push(note); store(note); D.open(note); side(); }); }
+function recolor() { const note = D.now; if (!note) return; hub.remember(note, ''); note.look.color = ((note.look.color ?? 0) + 1) % COLORS.length; D.sheet(note)?.dress(); later(note); side(); }
+function see() { const now = D.now; if (now) now.time = Date.now(); }
+
+// ---- pictures: in the line, anywhere on the page, or as what the page wears
+import { media } from './sheet.js';
+function put(sheet, src, name = '') { const e = media(src, name); e.className = 'gif pop'; e.contentEditable = 'false'; sheet.insert(e); e.addEventListener(e.nodeName === 'IMG' ? 'load' : 'loadeddata', () => { e.classList.remove('pop'); D.layout(); }, { once: true }); }
+function stick(sheet, src, name, x, y) { const { note } = sheet, box = sheet.in.getBoundingClientRect(), em = sheet.move.at.bs; hub.remember(note, ''); const one = { src, name, x: Math.round((x - box.left) / box.width * 1000) / 1000, y: Math.round((y - box.top) / em * 100) / 100, w: 5.4, r: Math.round((Math.random() - .5) * 14) }; (note.look.stuck ??= []).push(one); sheet.dress(); sheet.stuck.get(one).animate({ scale: ['.4', '1'], opacity: [0, 1] }, { duration: 480, easing: 'cubic-bezier(.2, 1.5, .4, 1)' }); D.wrote(sheet); later(note); return one; }
+function paper(src, from) { const note = D.now; if (D.mode !== 'pages' || !note) set('wall', src); else { hub.remember(note, ''); note.look.wall = src; later(note); } wear(from); }
+const wearing = dress($('wall')); let lastWall; function wear(from) { const wall = (D.mode === 'pages' ? D.now?.look.wall : null) ?? settings.wall ?? ''; if (wall !== lastWall) { lastWall = wall; wearing(wall, from); } }
+const files = e => [...e.dataTransfer?.items ?? []].some(i => i.kind === 'file');
+addEventListener('dragover', e => { e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = files(e) ? 'copy' : 'none'; });
+addEventListener('drop', e => { e.preventDefault(); if (layer) return; const got = [...e.dataTransfer.files].filter(f => /^(image|video)\//.test(f.type)); if (!got.length) { if (e.dataTransfer.files.length) tell('I can’t keep that kind of file.'); return; } const at = e.target.closest?.('.sheet')?.sheet ?? D.sheet(D.now); if (at && D.now !== at.note) D.focus(at.note, null); hub.bring(got, { sheet: at, x: e.clientX, y: e.clientY, wall: e.ctrlKey }); });
+
+// ---- the hand: papers, pictures and the pen
+let grab = null, picked = null; const pick = e => { picked?.classList.remove('sel'); picked = e; e?.classList.add('sel'); };
+addEventListener('pointerdown', e => {
+  if (e.button || layer) return; const sheet = e.target.closest?.('.sheet')?.sheet, box = sheet?.in.getBoundingClientRect(); pick(null);
+  if (hub.drawing) { if (!sheet) return; e.preventDefault(); if (D.now !== sheet.note) { D.focus(sheet.note, null); } hub.remember(sheet.note, ''); const em = sheet.move.at.bs / 100; (sheet.note.look.ink ??= []).push(''); grab = { kind: 'pen', sheet, box, em, pts: [[(e.clientX - box.left) / em, (e.clientY - box.top) / em]] }; pen(e); return capture(e); }
+  const pic = e.target.closest?.('.stuck, .gif');
+  if (pic && (pic.sheet ?? sheet)) { if (D.mode === 'pile' && !sheet.on) return lift(e, sheet); e.preventDefault(); const r = pic.getBoundingClientRect(), corner = pic.one && e.clientX > r.right - r.width * .24 && e.clientY > r.bottom - r.height * .24; grab = { kind: corner ? 'size' : 'pic', sheet, pic, x: e.clientX, y: e.clientY, one: pic.one, from: pic.one && { ...pic.one } }; if (pic.one) pick(pic); return capture(e); }
+  if (sheet && D.mode === 'pile' && (!sheet.on || !e.target.closest('.name, .body'))) return lift(e, sheet); if (D.mode === 'pile' && !sheet) D.drop();
+  if (sheet && !e.target.closest('.name, .body')) { if (D.now !== sheet.note || !sheet.on) { e.preventDefault(); D.focus(sheet.note); } else if (e.target === sheet.el || e.target === sheet.in) { e.preventDefault(); sheet.go(e.clientY < sheet.body.getBoundingClientRect().top ? { part: 0, a: 1e9, b: 1e9 } : undefined); } }
+}, true);
+const capture = e => { try { deskEl.setPointerCapture(e.pointerId); } catch { /* A made up one. */ } };
+function lift(e, sheet) { if (!sheet.on) e.preventDefault(); const at = sheet.move.at; grab = { kind: 'paper', sheet, x: e.clientX, y: e.clientY, from: { x: at.x, y: at.y, r: at.r }, vx: 0, vy: 0, last: performance.now(), lx: e.clientX, ly: e.clientY }; capture(e); }
+addEventListener('pointermove', e => {
+  moving(); if (!grab) return; const { sheet } = grab, dx = e.clientX - grab.x, dy = e.clientY - grab.y; if (grab.kind === 'pen') return pen(e); if (!grab.far && Math.hypot(dx, dy) < 5) return;
+  if (grab.kind === 'paper') {
+    if (!grab.far) { grab.far = true; sheet.held = true; if (!sheet.on) { sheet.note.touched = (Math.max(0, ...D.notes.map(n => n.touched ?? 0)) + 1); sheet.el.style.zIndex = 9e4; } sheet.el.classList.add('held'); }
+    const now = performance.now(), dt = Math.max(1, now - grab.last); grab.vx = grab.vx * .6 + (e.clientX - grab.lx) / dt * .4; grab.vy = grab.vy * .6 + (e.clientY - grab.ly) / dt * .4; Object.assign(grab, { last: now, lx: e.clientX, ly: e.clientY });
+    sheet.move.go({ x: grab.from.x + dx, y: grab.from.y + dy, r: clamp(grab.from.r + grab.vx * 9, -24, 24), s: 1.035 }, { stiff: 1400, loose: .85 });
+  } else if (grab.kind === 'pic') {
+    if (!grab.far) { grab.far = true; hub.remember(sheet.note, ''); if (!grab.one) { const { pic } = grab, r = pic.getBoundingClientRect(), box = sheet.in.getBoundingClientRect(), em = sheet.move.at.bs; pic.remove(); sheet.input(); grab.one = { src: pic.dataset.src, name: pic.dataset.name, x: (r.left + r.width / 2 - box.left) / box.width, y: (r.top + r.height / 2 - box.top) / em, w: Math.max(4, r.width / em), r: Math.round((Math.random() - .5) * 12) }; grab.from = { ...grab.one }; (sheet.note.look.stuck ??= []).push(grab.one); sheet.dress(); pick(sheet.stuck.get(grab.one)); } }
+    const box = sheet.in.getBoundingClientRect(); grab.one.x = Math.round((grab.from.x + dx / box.width) * 1000) / 1000; grab.one.y = Math.round((grab.from.y + dy / sheet.move.at.bs) * 100) / 100; sheet.place(grab.one);
+  } else if (grab.kind === 'size') { if (!grab.far) { grab.far = true; hub.remember(sheet.note, ''); } grab.one.w = Math.round(clamp(grab.from.w + (dx + dy) / sheet.move.at.bs, 1.5, 40) * 100) / 100; sheet.place(grab.one); }
+});
+const letGo = e => {
+  const g = grab; grab = null; if (!g) return; const { sheet } = g, { note } = sheet; sheet.held = false; sheet.el.classList.remove('held');
+  if (g.kind === 'pen') { if (g.pts.length < 2) { g.pts.push([g.pts[0][0] + .1, g.pts[0][1]]); pen(e, g); } D.wrote(sheet); return later(note); }
+  if (!g.far) { if (g.kind === 'paper' && e.type === 'pointerup' && !sheet.on) { D.focus(note, null); aim(sheet, e); } else if (g.kind === 'pic' && !g.one) { const i = [...sheet.body.childNodes].indexOf(g.pic); if (i >= 0) { sheet.body.focus({ preventScroll: true }); getSelection().collapse(sheet.body, i + 1); sheet.look(); } } return; }
+  if (g.kind === 'paper') { const idle = performance.now() - g.last > 90, vx = idle ? 0 : g.vx, vy = idle ? 0 : g.vy, at = sheet.move.to, x = at.x + vx * 130, y = Math.max(8, at.y + vy * 130), mid = x + at.w / 2; if (mid < -20 || mid > innerWidth + 20) { sheet.move.go({ x: mid < 0 ? -at.w * 1.5 : innerWidth + at.w * .5, r: vx * 40, s: 1 }, { stiff: 90, loose: 1 }); pause(260).then(() => bin(note)); return; }
+    D.home(note, { x, y, r: sheet.on ? note.look.at?.[2] ?? 0 : clamp(g.from.r + vx * 5, -14, 14) }); later(note); D.layout({ soft: true }); }
+  else { D.wrote(sheet); later(note); }
+};
+addEventListener('pointerup', letGo); addEventListener('pointercancel', letGo);
+/** Writes on from where you pressed. */
+function aim(sheet, e) { const p = document.caretPositionFromPoint?.(e.clientX, e.clientY), r = p ? { startContainer: p.offsetNode, startOffset: p.offset } : document.caretRangeFromPoint?.(e.clientX, e.clientY), part = r && [sheet.body, sheet.name].find(q => q.contains(r.startContainer)); if (!part) return sheet.go(); part.focus({ preventScroll: true }); getSelection().collapse(r.startContainer, r.startOffset); sheet.look(true); }
+function pen(e, g = grab) { const { sheet, box, em, pts } = g; const p = [(e.clientX - box.left) / em, (e.clientY - box.top) / em], q = pts.at(-1); if (pts.length > 1 && Math.hypot(p[0] - q[0], p[1] - q[1]) < 5 && g === grab) return; pts.push(p); const f = n => Math.round(n); let d = `M${f(pts[0][0])} ${f(pts[0][1])}`; for (let i = 1; i < pts.length - 1; i++) d += `Q${f(pts[i][0])} ${f(pts[i][1])} ${f((pts[i][0] + pts[i + 1][0]) / 2)} ${f((pts[i][1] + pts[i + 1][1]) / 2)}`; d += `L${f(pts.at(-1)[0])} ${f(pts.at(-1)[1])}`; const ink = sheet.note.look.ink; ink[ink.length - 1] = d; sheet.dress(); }
+function draw(on = !hub.drawing) { hub.drawing = on; document.body.classList.toggle('drawing', on); if (on) { document.activeElement?.blur?.(); tell('Draw. Esc when you’re done.'); } else { toastEl.classList.remove('on'); if (D.now) D.focus(D.now); } }
+
+document.addEventListener('selectionchange', () => { const s = D.now && D.sheet(D.now); if (!s?.part) return; const r = s.look(); if (r && !grab) { const low = innerHeight - 90, up = 84; if (r.y > low) deskEl.scrollTop += r.y - low; else if (r.y < up && deskEl.scrollTop) deskEl.scrollTop -= up - r.y; } });
+document.addEventListener('focusin', e => { const s = e.target.closest?.('.sheet')?.sheet; if (s && (D.now !== s.note || !D.held)) { if (D.now !== s.note) sweep(s.note); D.focus(s.note, null); } });
+document.addEventListener('focusout', () => setTimeout(() => { for (const s of D.sheets.values()) if (!s.part) s.look(); }));
+let idle; function moving() { document.body.classList.add('moving'); clearTimeout(idle); idle = setTimeout(() => document.body.classList.remove('moving'), 1600); }
+
+// ---- the side: there when you need it
+const sideEl = $('side'), tip = make('div'); tip.id = 'tip'; document.body.append(tip); const signs = new Map(); let shown = 0, sideStop, sideOn = false;
+function side() {
+  const kind = settings.side ?? 'squiggles', list = D.order(), key = `${kind}|${list.map(n => n.name.slice(0, 40) + (n.look.color ?? 0)).join('|')}`; sideEl.className = `${kind}${sideOn ? ' open' : ''}`;
+  if (side.key !== key) { side.key = key; signs.clear(); sideEl.replaceChildren(...list.map(note => { const b = make('button'), color = note.color[2]; b.setAttribute('aria-label', note.name || say('New note')); if (kind === 'names') { const s = make('span', '', note.name || say('New note')); s.style.color = color; b.append(s); signs.set(note, { far: v => { s.style.opacity = v; s.style.transform = `translateX(${(v - 1) * 18}px)`; } }); } else if (kind === 'dots') { const i = make('i'); i.style.background = color; b.append(i); signs.set(note, { far: v => { i.style.transform = `scale(${v})`; } }); } else { const s = sign(note.name, color); b.append(s.el); signs.set(note, s); }
+    b.onclick = () => { visit(note); }; b.onpointerenter = () => { if (kind === 'names') return; const r = b.getBoundingClientRect(); tip.textContent = note.name || say('New note'); tip.style.color = color; tip.style.top = r.top + r.height / 2 + 'px'; tip.classList.add('on'); }; b.onpointerleave = () => tip.classList.remove('on'); b.note = note; return b; })); paintSide(); }
+  for (const b of sideEl.children) b.classList.toggle('on', b.note === D.now);
+}
+function paintSide() { let i = 0; const n = Math.max(1, Math.min(12, signs.size)); for (const s of signs.values()) { const lag = Math.min(i++, 11) / n * .45; const k = clamp((shown - lag) / .55); s.far(k < .5 ? 4 * k ** 3 : 1 - (2 - 2 * k) ** 3 / 2); } }
+function showSide(on) { on = on || settings.when === 'always'; if (on === sideOn) return; sideOn = on; sideEl.classList.toggle('open', on); if (!on) tip.classList.remove('on'); else [...sideEl.children].find(b => b.note === D.now)?.scrollIntoView({ block: 'nearest' }); sideStop ??= each((_, step) => { shown = still.matches ? +sideOn : clamp(shown + (sideOn ? step / .75 : -step / .4)); paintSide(); if (shown === +sideOn) { sideStop = null; return false; } }); }
+let near = false; addEventListener('pointermove', e => { if (e.pointerType === 'touch' || grab) return; const wide = sideEl.offsetWidth, was = near; near = near ? e.clientX < wide + 24 : e.clientX < 16 && e.clientY > 44; if (near !== was) showSide(near || held); }); document.addEventListener('pointerleave', () => { near = false; if (!held) showSide(false); });
+
+// ---- keys: hold Ctrl and everything you can do shows up
+const caps = new Map(); function help() { const cap = k => { const e = make('kbd', '', k); caps.set(k, e); return e; }; does.replaceChildren(sentence('{Ctrl} and {N} for a new note, {K} to find one, {D} to draw, {E} for another color.', cap), make('br'), sentence('{1} for pages, {2} for the pile, {3} for days, {,} for settings.', cap)); }
+let held = false, holding; const release = () => { clearTimeout(holding); if (!held) return; held = false; does.classList.remove('on'); showSide(near); for (const e of caps.values()) e.classList.remove('hit'); };
+const KEYS = { n: () => { sweep(); fresh(); }, k: () => find(), d: () => draw(), e: recolor, ',': () => options(), s: () => { settle(); tell('It saves itself.'); }, 1: () => way('pages'), 2: () => way('pile'), 3: () => way('days'), z: () => D.now && turn(D.now, 'past', 'future'), y: () => D.now && turn(D.now, 'future', 'past'), Z: () => D.now && turn(D.now, 'future', 'past') };
+addEventListener('keydown', e => {
+  if (e.key === 'Control' && !e.repeat && !layer) { clearTimeout(holding); holding = setTimeout(() => { held = true; does.classList.add('on'); caps.get('Ctrl')?.classList.add('hit'); showSide(true); }, 380); return; }
+  if (e.key === 'Escape') { if (layer) return shut(); if (hub.drawing) return draw(false); if (picked) return pick(null); if (D.mode === 'pile') return D.drop(); return; }
+  if ((e.key === 'Delete' || e.key === 'Backspace') && picked) { e.preventDefault(); const { sheet, one } = picked; hub.remember(sheet.note, ''); sheet.note.look.stuck.splice(sheet.note.look.stuck.indexOf(one), 1); pick(null); sheet.dress(); D.wrote(sheet); return later(sheet.note); }
+  if (!e.ctrlKey && !e.metaKey || e.altKey) return; clearTimeout(holding); if (layer && layer.id === 'door') return;
+  if (e.shiftKey && ['Delete', 'Backspace'].includes(e.key)) { e.preventDefault(); release(); return bin(); }
+  if (['ArrowUp', 'ArrowDown', 'Tab'].includes(e.key) && !e.shiftKey && !layer) { e.preventDefault(); const list = D.order(), i = list.indexOf(D.now) + (e.key === 'ArrowUp' ? -1 : 1); if (list[i]) visit(list[i]); return; }
+  const go = KEYS[e.key] ?? KEYS[e.key.toLowerCase()]; if (!go) { if (['p', 'r', 'f', 'g', 'u', 'j', 'o', 'h'].includes(e.key.toLowerCase())) { e.preventDefault(); if (e.key.toLowerCase() === 'f') find(); } return; } if (layer && ['z', 'y', 'Z'].includes(e.key)) return; e.preventDefault(); const cap = caps.get(e.key.toUpperCase()); cap?.classList.add('hit'); setTimeout(() => { release(); cap?.classList.remove('hit'); }, held ? 170 : 0); if (layer) shut(true); go();
+});
+addEventListener('keyup', e => { if (e.key === 'Control') release(); }); addEventListener('blur', () => { release(); settle(); }); addEventListener('contextmenu', e => { if (!e.target.closest?.('.on .name, .on .body, input')) e.preventDefault(); });
+
+// ---- pages on top: settings, finding, the door
+function show(id, solid) { shut(true); release(); if (hub.drawing) draw(false); const spot = D.now && D.sheet(D.now)?.spot(); layer = { id, spot, end: [] }; over.replaceChildren(); over.className = solid ? 'solid' : ''; over.hidden = false; document.body.classList.add('layer'); over.scrollTop = 0; document.activeElement?.blur?.(); return over; }
+function shut(quick) { if (!layer) return; const { spot, end } = layer; end.forEach(f => f()); layer = null; document.body.classList.remove('layer'); const old = over.cloneNode(true); over.hidden = true; if (!still.matches) { old.removeAttribute('id'); old.style.cssText = 'position:fixed;inset:0;z-index:50;pointer-events:none;overflow:hidden'; old.id = 'over'; document.body.append(old); old.animate({ opacity: [1, 0], transform: ['none', 'scale(.98)'] }, { duration: 200, fill: 'forwards' }).finished.then(() => old.remove()); } if (!quick && D.now && D.mode && (D.mode === 'pages' || spot)) { D.focus(D.now, null); D.sheet(D.now)?.go(spot ?? undefined); } }
+const enter = (e, i) => { e.classList.add('in'); e.style.setProperty('--i', i); return e; };
+function word(text, press) { const b = make('button', 'word'), s = make('span', '', say(text)); b.append(s); b.say = t => { s.textContent = say(t); b.classList.remove('hit'); void b.offsetWidth; b.classList.add('hit'); setTimeout(() => b.classList.remove('hit'), 420); }; b.onclick = () => press(b); return b; }
+const CHOICES = { letters: [['normal', 'normal'], ['thin', 'thin'], ['fat', 'fat']], cursor: [['fit', 'whatever fits'], ['line', 'a line'], ['marker', 'a marker'], ['dot', 'a dot']], side: [['squiggles', 'squiggles'], ['names', 'names'], ['dots', 'dots']], when: [['need', 'when I need them'], ['always', 'always']], open: [['pages', 'pages'], ['pile', 'a pile'], ['days', 'days']] };
+const wallName = () => WALLS.find(w => w[0] === (settings.wall ?? ''))?.[1] ?? 'something of mine';
+function apply() { root.classList.toggle('thin', settings.letters === 'thin'); root.classList.toggle('fat', settings.letters === 'fat'); D.layout(); side(); showSide(near); wear(); }
+function options() {
+  const box = show('settings'); let strip; const cycle = name => { const all = CHOICES[name], at = () => Math.max(0, all.findIndex(c => c[0] === settings[name])); return word(all[at()][1], b => { const next = all[(at() + 1) % all.length]; set(name, next[0]); b.say(next[1]); apply(); }); };
+  const wall = word(wallName(), () => { if (strip) { strip.end(); strip.el.remove(); strip = null; return; } const el = make('div'); el.id = 'strip'; const done = (value, b) => { const r = b.getBoundingClientRect(); set('wall', value); if (D.now?.look.wall && D.mode === 'pages') { delete D.now.look.wall; later(D.now); } wear([r.left + r.width / 2, r.top + r.height / 2]); wall.say(wallName()); strip.show(value); }; strip = { el, ...samples(el, settings.wall ?? '', done, b => { const f = make('input'); f.type = 'file'; f.accept = 'image/*,video/*'; f.onchange = async () => { try { if (f.files[0]) done(await keep(f.files[0]), b); } catch (e) { oops(e); } }; f.click(); }, say) }; layer.end.push(strip.end); wall.closest('p').after(el); });
+  const things = { wall, letters: cycle('letters'), cursor: cycle('cursor'), side: cycle('side'), when: cycle('when'), open: cycle('open'), folder: word('this folder', () => invoke('folder').catch(oops)) };
+  box.append(enter(make('h1', '', say('Settings')), 0)); ['The page wears {wall}, in {letters} letters.', 'I write with {cursor}.', 'The side shows {side}, {when}.', 'My notes open as {open}.', 'They are files in {folder}.'].forEach((t, i) => { const p = enter(make('p'), i + 1); p.append(sentence(t, k => things[k])); box.append(p); });
+  const low = enter(make('p', 'low'), 6); low.append(sentence('You’re in as {who}.', () => start.account ?? ''), ' ', word('Sign out', async () => { await settle(); invoke('sign_out'); }), make('br'), sentence('This is Something {version}.', () => start.version), ' '); const fresh = make('span'); low.append(fresh); box.append(low);
+  invoke('newest').then(v => { if (!v) return; const get = word('Get it', async () => { try { await settle(); const stop = await listen('far', e => { fresh.replaceChildren(sentence('Getting it, {far}', () => Math.round(e.payload * 100) + '%')); }); await invoke('renew'); stop(); await invoke('reopen'); } catch (e) { oops(e); } }); fresh.replaceChildren(sentence('There’s a newer one. {get}', () => get)); }, () => {});
+}
+const bare = t => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+function find() {
+  const box = show('find'), ask = make('input'), found = make('div'); ask.id = 'ask'; ask.placeholder = say('Find a note'); ask.spellcheck = false; found.id = 'found'; let list = [], at = 0;
+  const paint = () => { [...found.children].forEach((b, i) => b.classList.toggle('on', i === at)); found.children[at]?.scrollIntoView({ block: 'nearest' }); }, take = n => { const words = ask.value; shut(true); visit(n); if (words.trim()) mark(n, words); };
+  const look = () => { const words = bare(ask.value).split(/\s+/).filter(Boolean); list = D.order().filter(n => !n.empty).map(n => { const t = bare(n.name), b = bare(n.words); return { n, s: words.every(w => t.includes(w) || b.includes(w)) ? 1 + (words.length && t.startsWith(words[0]) ? 3 : 0) + (words.length && words.every(w => t.includes(w)) ? 2 : 0) : 0 }; }).filter(r => r.s).sort((a, b) => b.s - a.s).slice(0, 40).map(r => r.n); at = 0; found.replaceChildren(...list.map((n, i) => { const b = enter(make('button'), Math.min(i, 8)), text = n.words, hit = words.length ? bare(text).indexOf(words[0]) : 0; const t = make('b', '', n.name); t.style.color = n.color[2]; b.append(t, make('small', '', hit > 30 ? '…' + text.slice(text.indexOf(' ', hit - 28), hit + 120).trim() : text.slice(0, 130))); b.onclick = () => take(n); b.onpointermove = () => { if (at !== i) { at = i; paint(); } }; return b; })); if (!list.length) found.append(make('p', '', say('Nothing with that in it.'))); paint(); };
+  ask.oninput = look; ask.onkeydown = e => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); at = clamp(at + (e.key === 'ArrowDown' ? 1 : -1), 0, list.length - 1); paint(); } else if (e.key === 'Enter' && list[at]) { e.preventDefault(); take(list[at]); } }; box.append(ask, found); look(); ask.focus();
+}
+/** Selects what you looked for. */
+function mark(note, text) { const s = D.sheet(note), i = bare(note.text).indexOf(bare(text.trim())); if (s && i >= 0 && bare(note.text).length === note.text.length && !note.text.slice(0, i).includes('](')) s.go({ part: 1, a: i, b: i + text.trim().length }); }
+function door() {
+  const box = show('door', true), at = make('div'); at.id = 'door'; const logo = svg('svg', { viewBox: '0 0 188 98' }), line = svg('path', { d: LOGO, pathLength: 1 }, logo), p = enter(make('p'), 8), low = enter(make('p', 'low'), 10); at.append(logo, enter(make('h1', '', say('Notes that remember you.')), 6), p, low); box.append(at); low.textContent = say('It’s your DotMoon account, the same one everywhere.');
+  tween(1500, k => { line.setAttribute('stroke-dasharray', k >= 1 ? 'none' : `${k} 2`); }, { ease: k => k < .5 ? 2 * k * k : 1 - (2 - 2 * k) ** 2 / 2 });
+  const ask = () => p.replaceChildren(sentence('Come in with {google} or {github}.', k => word(k === 'google' ? 'Google' : 'GitHub', async () => { p.replaceChildren(sentence('Your browser is open. {stop}', () => word('Never mind', () => { invoke('sign_in_stop'); ask(); }))); try { const name = await invoke('sign_in', { provider: k }); start.account = name; shut(true); home(); } catch (e) { if (String(e)) oops(e); ask(); } }))); ask();
+}
+
+// ---- beginning
+function home() { side(); const first = D.order()[0]; if (!D.notes.length) { fresh(); D.go(settings.open ?? 'pages', D.now); D.focus(D.now); } else if ((settings.open ?? 'pages') === 'pages') D.open([...D.notes].sort((a, b) => b.time - a.time)[0], 'pages'); else D.go(settings.open, first); showSide(false); }
+listen('changed', async () => { const { notes, gone } = await invoke('news'); for (const { file, text, time } of notes) { const was = D.notes.find(n => n.file === file); if (was) { if (was.dirty) continue; const spot = D.sheet(was)?.spot(); hub.remember(was, ''); was.read(file, text); was.base = was.text; was.time = time; D.sheet(was)?.show(); if (spot) D.sheet(was).go(spot); } else { const note = new Note({ file, text, time }); note.base = note.text; note.look.color ??= D.notes.length % COLORS.length; D.notes.push(note); } } for (const file of gone) { const note = D.notes.find(n => n.file === file); if (!note || note.dirty) continue; note.thrown = true; D.notes.splice(D.notes.indexOf(note), 1); D.sheets.get(note)?.end(); D.sheets.delete(note); if (note === D.now) { D.now = null; D.held = false; if (D.mode === 'pages') D.notes.length ? D.open(D.order()[0]) : fresh(); } } D.layout({ soft: true }); side(); });
+listen('account', () => { start.account = null; shut(true); door(); });
+for (const b of document.querySelectorAll('[data-win]')) b.onclick = async () => { if (b.dataset.win === 'close') await Promise.race([settle(), pause(1500)]); invoke(`plugin:window|${b.dataset.win}`); };
+start = await invoke('start'); settings = start.settings; speak(start.portuguese); help(); await Promise.all([200, 500, 650, 900].map(w => document.fonts.load(`${w} 40px Hanken`)));
+D.begin(start.notes.map(n => { const note = new Note(n); note.base = note.text; return note; })); D.order().reverse().forEach((n, i) => { n.look.color ??= i % COLORS.length; }); apply(); if (start.account) home(); else door(); setTimeout(() => invoke('shown'));
+window.app = { D, hub, settle };

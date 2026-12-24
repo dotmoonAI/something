@@ -1,0 +1,14 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Something",
+  "identifier": "com.dotmoon.something",
+  "build": { "frontendDist": "ui" },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [],
+    "security": {
+      "csp": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' blob: data: kept: http://kept.localhost https://static.klipy.com; media-src blob: kept: http://kept.localhost; connect-src 'self' ipc: http://ipc.localhost https://api.klipy.com"
+    }
+  },
+  "bundle": { "active": true, "targets": ["deb"], "category": "Productivity", "shortDescription": "Notes that remember you.", "icon": ["icons/icon.png", "icons/icon.ico"] }
+}
