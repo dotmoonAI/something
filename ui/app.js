@@ -163,9 +163,10 @@ function options() {
       me: { says: () => say('What I know'), does: () => me() },
       chain: { says: () => say(settings.chain ? 'Open to Moonwalk and your AI' : 'Closed to other apps'), open: () => !!settings.chain, does: async () => { try { const on = !settings.chain, text = await invoke('chain', { on }); settings.chain = on; if (on) tell('Give this to your AI once.', 'Copy it', () => navigator.clipboard.writeText(text).then(() => tell('Copied.'), oops)); } catch (e) { oops(e); } } },
       folder: { says: () => say('Your files'), does: () => invoke('folder').catch(oops) },
+      dotmoon: { says: () => say('More from DotMoon'), does: () => invoke('browse', { link: 'https://dotmoon.vercel.app/discover' }).catch(oops) },
       you: { says: () => start.account ?? '', sure: () => say('Sign out?'), does: async () => { await settle(); await invoke('sign_out'); } },
     } });
-  invoke('newest').then(v => { if (!v) return; const get = word('Get the new one', async () => { try { await settle(); const stop = await listen('far', e => { more.replaceChildren(' · ', Math.round(e.payload * 100) + '%'); }); await invoke('renew'); stop(); await invoke('reopen'); } catch (e) { oops(e); } }); more.replaceChildren(' · ', get); }, () => {});
+  invoke('newest').then(v => { if (!v) return; more.replaceChildren(' · ', word('Get the new one', () => renew(far => more.replaceChildren(' · ', far)))); }, () => {});
 }
 /** Everything it knows about you, and pressing one makes it forget. */
 function me() {
@@ -192,12 +193,19 @@ function door() {
   const ask = () => p.replaceChildren(sentence('Come in with {google} or {github}.', k => word(k === 'google' ? 'Google' : 'GitHub', async () => { p.replaceChildren(sentence('Your browser is open. {stop}', () => word('Never mind', () => { invoke('sign_in_stop'); ask(); }))); try { const name = await invoke('sign_in', { provider: k }); start.account = name; shut(true); home(); } catch (e) { if (String(e)) oops(e); ask(); } }))); ask();
 }
 
+/** Fetches the new version, and opens it right where this one is. */
+async function renew(show) { try { await settle(); const stop = await listen('far', e => show(Math.round(e.payload * 100) + '%')); show('0%'); await invoke('renew'); stop(); await invoke('reopen'); } catch (e) { oops(e); } }
 // ---- beginning
-function home() { side(); const first = D.order()[0]; if (!D.notes.length) fresh(); else if ((settings.open ?? 'pages') === 'pages') D.open([...D.notes].sort((a, b) => b.time - a.time)[0], 'pages'); else D.go(settings.open, first); showSide(false); }
+function home() { if (!['pages', 'pile', 'days'].includes(settings.open)) delete settings.open; side(); const first = D.order()[0]; if (!D.notes.length) fresh(); else if ((settings.open ?? 'pages') === 'pages') D.open([...D.notes].sort((a, b) => b.time - a.time)[0], 'pages'); else D.go(settings.open, first); showSide(false); }
 listen('changed', async () => { const { notes, gone } = await invoke('news'); for (const { file, text, time } of notes) { const was = D.notes.find(n => n.file === file); if (was) { if (was.dirty) continue; const spot = D.sheet(was)?.spot(); hub.remember(was, ''); was.read(file, text); was.base = was.text; was.time = time; D.sheet(was)?.show(); if (spot) D.sheet(was).go(spot); } else { const note = new Note({ file, text, time }); note.base = note.text; note.look.color ??= D.notes.length % COLORS.length; D.notes.push(note); } } for (const file of gone) { const note = D.notes.find(n => n.file === file); if (!note || note.dirty) continue; note.thrown = true; D.notes.splice(D.notes.indexOf(note), 1); D.sheets.get(note)?.end(); D.sheets.delete(note); if (note === D.now) { D.now = null; D.held = false; if (D.mode === 'pages') D.notes.length ? D.open(D.order()[0]) : fresh(); } } D.layout({ soft: true }); side(); });
 listen('chain', ({ payload: { do: what, name } }) => { const go = () => { const n = D.notes.find(n => n.name === name); if (n) visit(n); }; tell(what === 'made' ? 'There’s a new note.' : 'Something was added.', name, go); });
 listen('account', () => { start.account = null; shut(true); door(); });
 for (const b of document.querySelectorAll('[data-win]')) b.onclick = async () => { if (b.dataset.win === 'close') await Promise.race([settle(), pause(1500)]); invoke(`plugin:window|${b.dataset.win}`); };
+// Whatever goes wrong in here, the window opens and says so.
+try {
 start = await invoke('start'); settings = start.settings; speak(start.portuguese); help(); await Promise.all([200, 500, 650, 900].map(w => document.fonts.load(`${w} 40px Hanken`)));
-D.begin(start.notes.map(n => { const note = new Note(n); note.base = note.text; return note; })); D.order().reverse().forEach((n, i) => { n.look.color ??= i % COLORS.length; }); apply(); if (start.account) home(); else door(); setTimeout(() => invoke('shown'));
+D.begin(start.notes.map(n => { const note = new Note(n); note.base = note.text; return note; })); D.order().reverse().forEach((n, i) => { n.look.color ??= i % COLORS.length; }); apply(); if (start.account) home(); else door();
+} catch (e) { console.error(e); oops(e); }
+setTimeout(() => invoke('shown'));
+setTimeout(() => invoke('newest').then(v => { if (v && start.account && !layer) tell('There’s a new Something.', 'Get it', () => renew(far => { tell(far); clearTimeout(quiet); })); }, () => {}), 5000);
 window.app = { D, hub, settle, T };

@@ -89,8 +89,10 @@ fn reopen(app: AppHandle, state: State<App>) -> Reply<()> {
     app.exit(0);
     Ok(())
 }
+/// The window waits until the page is drawn, so that you never see it empty.
 #[tauri::command]
-fn shown(app: AppHandle) { if let Some(window) = app.get_webview_window("main") { let _ = window.show(); let _ = window.set_focus(); } }
+fn shown(app: AppHandle) { appear(&app) }
+fn appear(app: &AppHandle) { if let Some(window) = app.get_webview_window("main") { let _ = window.show(); let _ = window.unminimize(); let _ = window.set_focus(); } }
 
 /// Lets the tests on Linux look inside the page. Windows has this built in. Never in the app we ship.
 #[cfg(all(feature = "driven", unix))]
@@ -121,7 +123,7 @@ fn main() {
     if std::env::args().nth(1).as_deref() == Some("--mcp") { return chain::bridge() }
     update::clean_up();
     tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| if let Some(window) = app.get_webview_window("main") { let _ = window.unminimize(); let _ = window.set_focus(); }))
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| appear(app)))
         .register_asynchronous_uri_scheme_protocol("kept", |context, request, answer| {
             let app = context.app_handle().clone();
             tauri::async_runtime::spawn_blocking(move || {
@@ -159,6 +161,9 @@ fn main() {
                 let _ = window.set_size(tauri::PhysicalSize::new(w, h));
                 if full { let _ = window.maximize(); }
             }
+            // But it never waits for long. An app that runs and shows nothing is worse than an empty window.
+            let late = app.handle().clone();
+            std::thread::spawn(move || { std::thread::sleep(Duration::from_secs(4)); if late.get_webview_window("main").is_some_and(|w| !w.is_visible().unwrap_or(false)) { appear(&late) } });
             watch(app.handle());
             if app.state::<App>().settings.lock().unwrap()["chain"] == true { let _ = chain::listen(app.handle()); }
             tauri::async_runtime::spawn(account::check(app.handle().clone()));
