@@ -42,3 +42,15 @@ cd android && ./gradlew assembleRelease
 `node tests/drive.mjs target/debug/something` uses the app the way a person would. Build it with `--features driven` first.
 
 Built with Llama.
+
+## License
+
+Copyright (C) 2026 DotMoon. Licensed under the [GNU AGPL-3.0](LICENSE) (AGPL-3.0-only). You can use it, change it and share it. Keep the credit to DotMoon, and keep your copy open under the same license, also when people use it over a network. It comes with no warranty.
+
+The names "DotMoon" and "Something" and their logos are not part of the license: give your version its own name.
+
+Not ours, and under their own licenses:
+
+- Hanken Grotesk font: SIL Open Font License 1.1.
+- Brand logos in `ui/logos.txt`: the marks belong to their companies, and the sets they come from keep their licenses (listed in `tools/logos.mjs`).
+- Photos in `ui/walls`: rain by Thanun Buranapong, mountains by Dustin Scarpitti.
